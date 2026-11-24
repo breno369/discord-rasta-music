@@ -64,19 +64,32 @@ class SessionError extends Error {
   }
 }
 
-function toFailure(error) {
-  const code = error.code ?? ERROR_CODES.SOURCE_FAILED;
-
-  if (error instanceof ValidationError || error instanceof SessionError) {
-    logger.debug({ err: error }, 'Music command rejected.');
-  } else {
-    logger.error({ err: error }, SERVICE_FAILED_ERROR);
+function getFailureDetail(error, code) {
+  if (error instanceof ValidationError) {
+    return null;
   }
+
+  const cause = error?.cause instanceof Error ? error.cause : null;
+  const detail = cause?.message || error?.message;
+  const isSpecific =
+    typeof detail === 'string' && detail.trim() !== '' && detail !== RESPONSE_MESSAGES[code];
+
+  return isSpecific ? detail : null;
+}
+
+function toFailure(error) {
+  const code = Object.hasOwn(RESPONSE_MESSAGES, error.code)
+    ? error.code
+    : ERROR_CODES.SOURCE_FAILED;
+  const detail = getFailureDetail(error, code);
+
+  logger.error({ err: error, code, cause: error?.cause?.message ?? null }, SERVICE_FAILED_ERROR);
 
   return {
     ok: false,
     code,
     message: RESPONSE_MESSAGES[code] ?? COMMAND_FAILURE_RESPONSE,
+    detail,
   };
 }
 

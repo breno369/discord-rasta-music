@@ -2,6 +2,7 @@ import { EmbedBuilder, MessageFlags } from 'discord.js';
 
 import {
   COMMAND_FAILURE_RESPONSE,
+  FAILURE_DETAIL_TEMPLATE,
   PAUSED_RESPONSE,
   PLAY_ADDED_TEMPLATE,
   QUEUE_CURRENT_TEMPLATE,
@@ -14,7 +15,7 @@ import {
   SKIPPED_RESPONSE,
   STOPPED_RESPONSE,
 } from '../../constants/commands.js';
-import { RESULT_CODES } from '../../constants/settings.js';
+import { FAILURE_DETAIL_MAX_LENGTH, RESULT_CODES } from '../../constants/settings.js';
 import { formatTemplate, truncateText } from '../../utils/format.js';
 
 function normalizeContent(content) {
@@ -61,10 +62,23 @@ function buildQueueEmbed(queue) {
     });
 }
 
+function buildFailureContent(result) {
+  const message = normalizeContent(result.message);
+
+  if (!result.detail) {
+    return message;
+  }
+
+  return formatTemplate(FAILURE_DETAIL_TEMPLATE, {
+    message,
+    detail: truncateText(result.detail, FAILURE_DETAIL_MAX_LENGTH),
+  });
+}
+
 export function buildReply(result) {
   if (!result.ok) {
     return {
-      content: normalizeContent(result.message),
+      content: buildFailureContent(result),
       flags: MessageFlags.Ephemeral,
     };
   }

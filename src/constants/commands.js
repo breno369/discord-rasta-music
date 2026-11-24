@@ -24,6 +24,7 @@ export const QUEUE_COMMAND_DESCRIPTION = 'Mostra a fila de reprodução.';
 
 export const UNKNOWN_COMMAND_RESPONSE = 'Comando não encontrado.';
 export const COMMAND_FAILURE_RESPONSE = 'Não foi possível processar este comando.';
+export const FAILURE_DETAIL_TEMPLATE = '{message}\nDetalhe: {detail}';
 
 export const NO_VOICE_CHANNEL_RESPONSE = 'Entre em um canal de voz para usar este comando.';
 export const VOICE_CHANNEL_MISMATCH_RESPONSE =
