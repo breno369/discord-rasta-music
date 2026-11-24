@@ -1,0 +1,6 @@
+{
+  "colorize": true,
+  "translateTime": "SYS:dd/mm/yyyy HH:MM:ss",
+  "messageFormat": "{message}",
+  "singleLine": false
+}
