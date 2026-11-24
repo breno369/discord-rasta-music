@@ -1,8 +1,42 @@
 export const DEFAULT_LOG_LEVEL = 'info';
+export const DEFAULT_VOLUME = 100;
+export const MIN_VOLUME = 0;
+export const MAX_VOLUME = 100;
+export const QUEUE_DISPLAY_LIMIT = 10;
+export const QUEUE_TITLE_MAX_LENGTH = 60;
+export const TIME_PAD_LENGTH = 2;
 
 export const DEFAULT_PIPER_VOLUME = 1;
 export const DEFAULT_PIPER_LENGTH_SCALE = 1.05;
 export const DEFAULT_PIPER_SENTENCE_SILENCE = 0.2;
+
+export const IDLE_TIMEOUT_MS = 300000;
+export const VOICE_CONNECTION_TIMEOUT_MS = 20000;
+export const PLAYBACK_START_TIMEOUT_MS = 20000;
+export const YT_DLP_TIMEOUT_MS = 30000;
+export const YT_DLP_MAX_BUFFER_BYTES = 5 * 1024 * 1024;
+export const SECONDS_PER_MINUTE = 60;
+export const STREAM_CACHE_TTL_MS = 60000;
+
+export const FFMPEG_BINARY = 'ffmpeg';
+export const FFMPEG_ARGS = Object.freeze([
+  '-hide_banner',
+  '-loglevel',
+  'error',
+  '-reconnect',
+  '1',
+  '-reconnect_streamed',
+  '1',
+  '-reconnect_delay_max',
+  '5',
+]);
+export const FFMPEG_OUTPUT_ARGS = Object.freeze(['-vn', '-ac', '2', '-f', 'opus', 'pipe:1']);
+export const FFMPEG_VOLUME_FILTER_ARGUMENT = '-af';
+export const FFMPEG_VOLUME_FILTER_NAME = 'volume';
+
+export const INTERNAL_EVENTS = Object.freeze({
+  VOICE_DISCONNECTED: 'VOICE_DISCONNECTED',
+});
 
 export const ENV_KEYS = Object.freeze({
   DISCORD_TOKEN: 'DISCORD_TOKEN',
@@ -14,9 +48,96 @@ export const ENV_KEYS = Object.freeze({
   PIPER_VOLUME: 'PIPER_VOLUME',
   PIPER_LENGTH_SCALE: 'PIPER_LENGTH_SCALE',
   PIPER_SENTENCE_SILENCE: 'PIPER_SENTENCE_SILENCE',
+  YT_DLP_PATH: 'YT_DLP_PATH',
+  FFMPEG_PATH: 'FFMPEG_PATH',
+});
+
+export const PLAYER_STATES = Object.freeze({
+  IDLE: 'IDLE',
+  CONNECTING: 'CONNECTING',
+  BUFFERING: 'BUFFERING',
+  PLAYING: 'PLAYING',
+  PAUSED: 'PAUSED',
+  STOPPED: 'STOPPED',
+  DESTROYED: 'DESTROYED',
+});
+
+export const PLAYER_EVENTS = Object.freeze({
+  IDLE: 'playerIdle',
+  STATE_CHANGED: 'playerStateChanged',
+});
+
+export const LOOP_MODES = Object.freeze({
+  OFF: 'OFF',
+  SONG: 'SONG',
+  QUEUE: 'QUEUE',
+});
+
+export const RESULT_CODES = Object.freeze({
+  PLAY_ADDED: 'PLAY_ADDED',
+  PAUSED: 'PAUSED',
+  RESUMED: 'RESUMED',
+  SKIPPED: 'SKIPPED',
+  STOPPED: 'STOPPED',
+  QUEUE: 'QUEUE',
+});
+
+export const ERROR_CODES = Object.freeze({
+  USER_NOT_IN_VOICE: 'USER_NOT_IN_VOICE',
+  VOICE_CHANNEL_MISMATCH: 'VOICE_CHANNEL_MISMATCH',
+  BOT_PERMISSIONS: 'BOT_PERMISSIONS',
+  INVALID_QUERY: 'INVALID_QUERY',
+  UNSUPPORTED_SOURCE: 'UNSUPPORTED_SOURCE',
+  NO_ACTIVE_PLAYER: 'NO_ACTIVE_PLAYER',
+  NO_CURRENT_SONG: 'NO_CURRENT_SONG',
+  INVALID_PLAYER_STATE: 'INVALID_PLAYER_STATE',
+  QUEUE_EMPTY: 'QUEUE_EMPTY',
+  SOURCE_FAILED: 'SOURCE_FAILED',
+  DOWNLOAD_FAILED: 'DOWNLOAD_FAILED',
+  VOICE_FAILED: 'VOICE_FAILED',
+});
+
+export const SOURCES = Object.freeze({
+  YOUTUBE: 'youtube',
+  SOUNDCLOUD: 'soundcloud',
+  SPOTIFY: 'spotify',
+  LOCAL: 'local',
+});
+
+export const SOURCE_HOSTNAMES = Object.freeze({
+  YOUTUBE: Object.freeze([
+    'youtube.com',
+    'www.youtube.com',
+    'm.youtube.com',
+    'music.youtube.com',
+    'youtu.be',
+  ]),
+  SOUNDCLOUD: Object.freeze(['soundcloud.com', 'www.soundcloud.com']),
+  SPOTIFY: Object.freeze(['open.spotify.com', 'spotify.com']),
+});
+
+export const AUDIO_FILE_EXTENSIONS = Object.freeze([
+  '.mp3',
+  '.ogg',
+  '.oga',
+  '.wav',
+  '.m4a',
+  '.aac',
+  '.flac',
+]);
+
+export const SEARCH_PREFIXES = Object.freeze({
+  YOUTUBE: 'ytsearch1:',
+  SOUNDCLOUD: 'scsearch1:',
+});
+
+export const YT_DLP_ARGS = Object.freeze({
+  METADATA: Object.freeze(['--dump-json', '--no-playlist', '--skip-download']),
+  STREAM: Object.freeze(['-f', 'bestaudio', '-g', '--no-playlist']),
 });
 
 export const COMMANDS_DIRECTORY = new URL('../commands/', import.meta.url);
+
 export const EVENTS_DIRECTORY = new URL('../events/', import.meta.url);
 export const PRETTY_CONFIG_PATH = new URL('../../.pino-prettyrc', import.meta.url);
 export const JAVASCRIPT_FILE_EXTENSION = '.js';

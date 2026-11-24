@@ -14,3 +14,27 @@ export const COMMAND_REGISTRATION_FAILED_ERROR = 'Failed to register slash comma
 export const INTERACTION_ROUTING_FAILED_ERROR = 'Failed to route the Discord interaction.';
 
 export const UNKNOWN_COMMAND_WARNING = 'Received an interaction for an unknown command.';
+
+export const SERVICE_FAILED_ERROR = 'Failed to execute a music service operation.';
+export const USER_NOT_IN_VOICE_ERROR = 'The user is not connected to a voice channel.';
+export const VOICE_CHANNEL_MISMATCH_ERROR = 'The user is not connected to the bot voice channel.';
+export const BOT_PERMISSIONS_ERROR =
+  'The bot needs View Channel, Connect and Speak permissions in the voice channel.';
+export const INVALID_QUERY_ERROR = 'A non-empty play query is required.';
+export const UNSUPPORTED_SOURCE_ERROR = 'The provided input is not a supported audio source.';
+export const NO_ACTIVE_PLAYER_ERROR = 'There is no active player for this guild.';
+export const NO_CURRENT_SONG_ERROR = 'There is no current song for this guild.';
+export const SOURCE_RESOLUTION_ERROR = 'Failed to resolve song metadata.';
+export const STREAM_RESOLUTION_ERROR = 'Failed to resolve the audio stream.';
+export const VOICE_CONNECTION_ERROR = 'Failed to connect to the voice channel.';
+export const VOICE_CONNECTION_TIMEOUT_ERROR = 'Timed out while connecting to the voice channel.';
+export const PLAYBACK_START_FAILED_ERROR = 'Failed to start playback for this guild.';
+export const PLAYBACK_ERROR = 'The audio player reported an error.';
+export const YT_DLP_EXECUTION_ERROR = 'yt-dlp execution failed.';
+export const STREAM_CACHE_FAILED_ERROR = 'Failed to cache the audio stream.';
+export const FFMPEG_PROCESS_ERROR = 'FFmpeg process failed.';
+export const VOICE_RECONNECT_FAILED_ERROR = 'Failed to reconnect to the voice channel.';
+export const VOICE_STATE_CHANGE_FAILED_ERROR = 'Failed to handle a voice state change.';
+export const NO_ACTIVE_SESSION_ERROR = 'There is no music session for this guild.';
+export const INVALID_PLAYER_STATE_ERROR = 'The player is not in the expected state.';
+export const QUEUE_EMPTY_ERROR = 'The queue has no songs.';

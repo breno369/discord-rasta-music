@@ -41,6 +41,8 @@ function readConfig() {
     applicationId: process.env[ENV_KEYS.CLIENT_ID] ?? '',
     targetUserIds: parseList(process.env[ENV_KEYS.TARGET_USER_IDS]),
     targetChannelIds: parseList(process.env[ENV_KEYS.TARGET_CHANNEL_IDS]),
+    ytDlpPath: process.env[ENV_KEYS.YT_DLP_PATH] ?? 'yt-dlp',
+    ffmpegPath: process.env[ENV_KEYS.FFMPEG_PATH] ?? '',
     piper: {
       model: process.env[ENV_KEYS.PIPER_MODEL] ?? '',
       volume: parseNumber(ENV_KEYS.PIPER_VOLUME, DEFAULT_PIPER_VOLUME),
