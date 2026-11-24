@@ -1,33 +1,17 @@
-function timestamp() {
-    return new Date().toISOString();
-}
+import { fileURLToPath } from 'node:url';
 
-function format(level, message) {
-    return `[${timestamp()}] [${level}] ${message}`;
-}
+import pino from 'pino';
 
-export const logger = {
-    info(message) {
-        console.log(
-            format('INFO', message)
-        );
+import { DEFAULT_LOG_LEVEL, ENV_KEYS, PRETTY_CONFIG_PATH } from '../constants/settings.js';
+
+const logger = pino({
+  level: process.env[ENV_KEYS.LOG_LEVEL] ?? DEFAULT_LOG_LEVEL,
+  transport: {
+    target: 'pino-pretty',
+    options: {
+      config: fileURLToPath(PRETTY_CONFIG_PATH),
     },
+  },
+});
 
-    success(message) {
-        console.log(
-            format('SUCCESS', message)
-        );
-    },
-
-    warn(message) {
-        console.warn(
-            format('WARN', message)
-        );
-    },
-
-    error(message) {
-        console.error(
-            format('ERROR', message)
-        );
-    },
-};
+export { logger };
