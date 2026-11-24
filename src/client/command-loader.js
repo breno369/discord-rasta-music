@@ -17,6 +17,11 @@ export async function loadCommands() {
     try {
       const command = await import(file.href);
 
+      if (!command.data?.name || typeof command.respond !== 'function') {
+        logger.debug({ file: file.pathname }, 'Skipped non-command module.');
+        continue;
+      }
+
       commands.set(command.data.name, command);
       logger.debug({ command: command.data.name }, 'Slash command loaded.');
     } catch (error) {
