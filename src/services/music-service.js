@@ -1,0 +1,260 @@
+import { Player } from '../audio/player.js';
+import {
+  COMMAND_FAILURE_RESPONSE,
+  DOWNLOAD_FAILED_RESPONSE,
+  INVALID_QUERY_RESPONSE,
+  INVALID_STATE_RESPONSE,
+  NO_ACTIVE_PLAYER_RESPONSE,
+  NO_BOT_PERMISSIONS_RESPONSE,
+  NO_CURRENT_SONG_RESPONSE,
+  NO_VOICE_CHANNEL_RESPONSE,
+  PLAY_QUERY_OPTION_NAME,
+  QUEUE_EMPTY_RESPONSE,
+  SOURCE_FAILED_RESPONSE,
+  UNSUPPORTED_SOURCE_RESPONSE,
+  VOICE_CHANNEL_MISMATCH_RESPONSE,
+  VOICE_FAILED_RESPONSE,
+} from '../constants/commands.js';
+import {
+  SERVICE_FAILED_ERROR,
+  SOURCE_RESOLUTION_ERROR,
+  STREAM_RESOLUTION_ERROR,
+  VOICE_CONNECTION_ERROR,
+} from '../constants/errors.js';
+import {
+  ERROR_CODES,
+  PLAYER_STATES,
+  QUEUE_DISPLAY_LIMIT,
+  RESULT_CODES,
+} from '../constants/settings.js';
+import { resolve as resolveStreamUrl } from '../download/downloader.js';
+import { destroyGuild, ensureGuild, getGuild } from '../models/guild.js';
+import { Song } from '../models/song.js';
+import { resolveInput } from '../sources/index.js';
+import { logger } from '../utils/logger.js';
+import { validateVoiceChannel, validateVoiceState } from '../validators/channel.js';
+import { validateQuery, ValidationError } from '../validators/command.js';
+import { validateBotPermissions } from '../validators/permissions.js';
+import { validatePlayInput } from '../validators/url.js';
+import { connect } from '../voice/join.js';
+import { disconnect as disconnectVoice } from '../voice/leave.js';
+import { getVoiceChannelId } from '../voice/state.js';
+import * as queueService from './queue-service.js';
+
+const RESPONSE_MESSAGES = Object.freeze({
+  [ERROR_CODES.USER_NOT_IN_VOICE]: NO_VOICE_CHANNEL_RESPONSE,
+  [ERROR_CODES.VOICE_CHANNEL_MISMATCH]: VOICE_CHANNEL_MISMATCH_RESPONSE,
+  [ERROR_CODES.BOT_PERMISSIONS]: NO_BOT_PERMISSIONS_RESPONSE,
+  [ERROR_CODES.INVALID_QUERY]: INVALID_QUERY_RESPONSE,
+  [ERROR_CODES.UNSUPPORTED_SOURCE]: UNSUPPORTED_SOURCE_RESPONSE,
+  [ERROR_CODES.NO_ACTIVE_PLAYER]: NO_ACTIVE_PLAYER_RESPONSE,
+  [ERROR_CODES.NO_CURRENT_SONG]: NO_CURRENT_SONG_RESPONSE,
+  [ERROR_CODES.INVALID_PLAYER_STATE]: INVALID_STATE_RESPONSE,
+  [ERROR_CODES.QUEUE_EMPTY]: QUEUE_EMPTY_RESPONSE,
+  [ERROR_CODES.SOURCE_FAILED]: SOURCE_FAILED_RESPONSE,
+  [ERROR_CODES.DOWNLOAD_FAILED]: DOWNLOAD_FAILED_RESPONSE,
+  [ERROR_CODES.VOICE_FAILED]: VOICE_FAILED_RESPONSE,
+});
+
+class SessionError extends Error {
+  constructor(code, message, cause) {
+    super(message, cause ? { cause } : undefined);
+    this.name = 'SessionError';
+    this.code = code;
+  }
+}
+
+function toFailure(error) {
+  const code = error.code ?? ERROR_CODES.SOURCE_FAILED;
+
+  if (error instanceof ValidationError || error instanceof SessionError) {
+    logger.debug({ err: error }, 'Music command rejected.');
+  } else {
+    logger.error({ err: error }, SERVICE_FAILED_ERROR);
+  }
+
+  return {
+    ok: false,
+    code,
+    message: RESPONSE_MESSAGES[code] ?? COMMAND_FAILURE_RESPONSE,
+  };
+}
+
+async function guard(operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    return toFailure(error);
+  }
+}
+
+async function resolveSong(input, requestedBy) {
+  try {
+    const metadata = await resolveInput(input);
+
+    return new Song({ ...metadata, requestedBy });
+  } catch (error) {
+    throw new SessionError(ERROR_CODES.SOURCE_FAILED, SOURCE_RESOLUTION_ERROR, error);
+  }
+}
+
+async function resolveStream(song) {
+  try {
+    const streamUrl = await resolveStreamUrl(song);
+
+    return song.withStreamUrl(streamUrl);
+  } catch (error) {
+    throw new SessionError(ERROR_CODES.DOWNLOAD_FAILED, STREAM_RESOLUTION_ERROR, error);
+  }
+}
+
+async function createSession(interaction, channel) {
+  const { guildId } = interaction;
+  const onExpire = () => disconnect(guildId);
+
+  try {
+    await connect(channel, { onDisconnect: onExpire });
+  } catch (error) {
+    throw new SessionError(ERROR_CODES.VOICE_FAILED, VOICE_CONNECTION_ERROR, error);
+  }
+
+  const player = new Player({ guildId, resolveStream, onExpire });
+  const guild = ensureGuild({ id: guildId, name: interaction.guild?.name ?? '' });
+  guild.setPlayer(player);
+
+  return player;
+}
+
+function getPlayer(interaction, { validateVoice = true } = {}) {
+  const { guildId } = interaction;
+  const player = getGuild(guildId)?.getPlayer();
+
+  if (!player || player.getState() === PLAYER_STATES.DESTROYED) {
+    throw new SessionError(ERROR_CODES.NO_ACTIVE_PLAYER, NO_ACTIVE_PLAYER_RESPONSE);
+  }
+
+  if (validateVoice) {
+    validateVoiceState(interaction, getVoiceChannelId(guildId));
+  }
+
+  return player;
+}
+
+export function play(interaction) {
+  return guard(async () => {
+    const query = validateQuery(interaction.options.getString(PLAY_QUERY_OPTION_NAME));
+    const input = validatePlayInput(query);
+    const channel = validateVoiceChannel(interaction);
+    validateBotPermissions(channel);
+
+    const { guildId } = interaction;
+    let player = getGuild(guildId)?.getPlayer();
+
+    if (player) {
+      validateVoiceState(interaction, getVoiceChannelId(guildId));
+    } else {
+      player = await createSession(interaction, channel);
+    }
+
+    const song = await resolveSong(input, interaction.user.id);
+
+    queueService.addSong(guildId, song);
+    queueService.promoteCurrent(guildId);
+
+    if (player.isPlaying()) {
+      return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+    }
+
+    try {
+      await player.play(await resolveStream(song));
+    } catch (error) {
+      queueService.discardCurrent(guildId);
+      throw error;
+    }
+
+    return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+  });
+}
+
+export function pause(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+
+    if (!player.isPlaying()) {
+      throw new SessionError(ERROR_CODES.INVALID_PLAYER_STATE, INVALID_STATE_RESPONSE);
+    }
+
+    player.pause();
+
+    return { ok: true, code: RESULT_CODES.PAUSED };
+  });
+}
+
+export function resume(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+
+    if (player.getState() !== PLAYER_STATES.PAUSED) {
+      throw new SessionError(ERROR_CODES.INVALID_PLAYER_STATE, INVALID_STATE_RESPONSE);
+    }
+
+    player.resume();
+
+    return { ok: true, code: RESULT_CODES.RESUMED };
+  });
+}
+
+export function skip(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+
+    if (!player.getCurrentSong()) {
+      throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, NO_CURRENT_SONG_RESPONSE);
+    }
+
+    player.skip();
+
+    return { ok: true, code: RESULT_CODES.SKIPPED };
+  });
+}
+
+export function stop(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+
+    player.stop();
+    disconnect(interaction.guildId);
+
+    return { ok: true, code: RESULT_CODES.STOPPED };
+  });
+}
+
+export function queue(interaction) {
+  return guard(() => {
+    const snapshot = queueService.getSnapshot(interaction.guildId, QUEUE_DISPLAY_LIMIT);
+
+    if (!snapshot) {
+      throw new SessionError(ERROR_CODES.NO_ACTIVE_PLAYER, NO_ACTIVE_PLAYER_RESPONSE);
+    }
+
+    return { ok: true, code: RESULT_CODES.QUEUE, queue: snapshot };
+  });
+}
+
+export function disconnect(guildId) {
+  const player = getGuild(guildId)?.getPlayer();
+
+  if (!player) {
+    return false;
+  }
+
+  player.destroy();
+  disconnectVoice(guildId);
+  destroyGuild(guildId);
+
+  return true;
+}
+
+export function hasSession(guildId) {
+  return getGuild(guildId) !== null;
+}
