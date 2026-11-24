@@ -5,6 +5,7 @@ export const MAX_VOLUME = 100;
 export const QUEUE_DISPLAY_LIMIT = 10;
 export const QUEUE_TITLE_MAX_LENGTH = 60;
 export const TIME_PAD_LENGTH = 2;
+export const FAILURE_DETAIL_MAX_LENGTH = 180;
 
 export const DEFAULT_PIPER_VOLUME = 1;
 export const DEFAULT_PIPER_LENGTH_SCALE = 1.05;
@@ -15,6 +16,8 @@ export const VOICE_CONNECTION_TIMEOUT_MS = 20000;
 export const PLAYBACK_START_TIMEOUT_MS = 20000;
 export const YT_DLP_TIMEOUT_MS = 30000;
 export const YT_DLP_MAX_BUFFER_BYTES = 5 * 1024 * 1024;
+export const YT_DLP_SUCCESS_EXIT_CODE = 0;
+export const YT_DLP_BASE_ARGS = Object.freeze(['--no-warnings']);
 export const SECONDS_PER_MINUTE = 60;
 export const STREAM_CACHE_TTL_MS = 60000;
 
