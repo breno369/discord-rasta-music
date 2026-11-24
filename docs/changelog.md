@@ -208,6 +208,47 @@ Implementação concreta
 - Corrigida a configuração do Pino para utilizar `transport` com `pino-pretty`.
 - Removidos os logs de demonstração e o child logger temporário de `src/utils/logger.js`.
 
+### Architecture — Music Sessions
+
+- Definido o isolamento por servidor com relacionamento de 1 Guild para 1 Player, 1 Queue e 1 conexão de voz.
+- Definida a criação sob demanda de Players, Filas e conexões de voz, sem estado de música no boot.
+- Definido o ciclo de vida do Player com estados explícitos, avanço automático no evento `Idle`, timer de inatividade e auto-leave.
+- Definida a separação entre comandos, serviços, validadores, voice, sources, downloader, models, Queue e Player.
+
+### Added — Domain Models and Validators
+
+- Implementadas as entidades `Guild`, `Song` e `Queue` com APIs públicas e estado privado.
+- Implementado o registro de sessões por guild em `src/models/guild.js`, com criação e destruição sob demanda.
+- Implementados validadores de comando, URL, canal de voz e permissões do bot.
+- Adicionada a classe `ValidationError` com códigos de erro reutilizáveis pelos serviços.
+
+### Added — Audio and Voice
+
+- Implementado `src/audio/player.js` com reprodução, pausa, retomada, skip, stop, volume, loop, shuffle e destruição.
+- Implementados `src/audio/dispatcher.js`, `src/audio/connection.js`, `src/audio/queue.js` e `src/audio/volume.js` com responsabilidades isoladas.
+- Implementada a conversão de streams com FFmpeg e aplicação de volume via filtro de áudio.
+- Implementados `src/voice/join.js`, `src/voice/leave.js` e `src/voice/state.js` com conexão por `guildId`, timeout, reconexão e limpeza de estado.
+
+### Added — Sources and Downloader
+
+- Implementados os adaptadores de YouTube, SoundCloud, Spotify e URL direta de áudio em `src/sources/`.
+- Implementada a resolução de metadados e streams via `yt-dlp` em `src/download/`.
+- Adicionado cache temporário de streams com expiração e API de limpeza.
+- Definido que URLs do Spotify ainda não são suportadas e são rejeitadas na validação.
+
+### Added — Music Commands
+
+- Adicionados os comandos `/play`, `/pause`, `/resume`, `/skip`, `/stop` e `/queue`.
+- Implementado `src/services/music-service.js` com todo o fluxo de negócio e padronização de resultados.
+- Implementado `src/services/queue-service.js` com operações de fila isoladas por servidor.
+- Adicionado o evento `voiceStateUpdate` para encerrar sessões quando o canal de voz ficar vazio.
+- Centralizada a formatação das respostas de música em `src/commands/music/response.js`.
+
+### Changed — Configuration and Command Loading
+
+- Adicionadas as variáveis opcionais `YT_DLP_PATH` e `FFMPEG_PATH` à configuração.
+- Ajustado `src/client/command-loader.js` para ignorar módulos auxiliares que não exportam comandos Slash.
+
 ---
 
 ## [0.1.0] - Em desenvolvimento
