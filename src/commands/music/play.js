@@ -21,5 +21,5 @@ export const data = new SlashCommandBuilder()
 
 export async function respond(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  await replyWithResult(interaction, musicService.play(interaction));
+  await replyWithResult(interaction, await musicService.play(interaction));
 }

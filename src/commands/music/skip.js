@@ -9,5 +9,5 @@ export const data = new SlashCommandBuilder()
   .setDescription(SKIP_COMMAND_DESCRIPTION);
 
 export async function respond(interaction) {
-  await replyWithResult(interaction, musicService.skip(interaction));
+  await replyWithResult(interaction, await musicService.skip(interaction));
 }

@@ -9,5 +9,5 @@ export const data = new SlashCommandBuilder()
   .setDescription(RESUME_COMMAND_DESCRIPTION);
 
 export async function respond(interaction) {
-  await replyWithResult(interaction, musicService.resume(interaction));
+  await replyWithResult(interaction, await musicService.resume(interaction));
 }

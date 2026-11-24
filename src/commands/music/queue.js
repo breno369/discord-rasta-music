@@ -9,5 +9,5 @@ export const data = new SlashCommandBuilder()
   .setDescription(QUEUE_COMMAND_DESCRIPTION);
 
 export async function respond(interaction) {
-  await replyWithResult(interaction, musicService.queue(interaction));
+  await replyWithResult(interaction, await musicService.queue(interaction));
 }
