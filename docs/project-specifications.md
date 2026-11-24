@@ -712,7 +712,6 @@ Nenhuma camada deve acessar diretamente outra ignorando o fluxo estabelecido.
 - Toda comunicação ocorre pela API pública.
 - Nenhuma camada pode ignorar o fluxo arquitetural.
 
-
 # estrutura do projeto
 
 ```
@@ -815,7 +814,7 @@ discord-rasta-music/
 
 ---
 
-# 1 -  Standards
+# 1 - Standards
 
 Este documento define todas as convenções de desenvolvimento do projeto. Todas as regras aqui descritas são permanentes e devem ser seguidas durante todo o ciclo de vida do bot.
 
@@ -837,8 +836,8 @@ Toda decisão de desenvolvimento deve respeitar os seguintes princípios:
 
 O projeto será desenvolvido utilizando:
 
-* JavaScript (Node.js)
-* ES Modules (ESM)
+- JavaScript (Node.js)
+- ES Modules (ESM)
 
 TypeScript não será utilizado.
 
@@ -850,16 +849,16 @@ Todo o código deve ser escrito em inglês.
 
 Isso inclui:
 
-* nomes de arquivos;
-* nomes de pastas;
-* funções;
-* classes;
-* variáveis;
-* propriedades;
-* comentários;
-* logs;
-* constantes;
-* interfaces públicas dos módulos.
+- nomes de arquivos;
+- nomes de pastas;
+- funções;
+- classes;
+- variáveis;
+- propriedades;
+- comentários;
+- logs;
+- constantes;
+- interfaces públicas dos módulos.
 
 Mensagens enviadas ao usuário poderão estar em português.
 
@@ -940,10 +939,10 @@ camelCase
 Exemplos:
 
 ```js
-currentSong
-voiceConnection
-guildPlayer
-requestedBy
+currentSong;
+voiceConnection;
+guildPlayer;
+requestedBy;
 ```
 
 ---
@@ -959,10 +958,10 @@ camelCase
 Exemplos:
 
 ```js
-createPlayer()
-joinVoiceChannel()
-loadCommands()
-resolveSong()
+createPlayer();
+joinVoiceChannel();
+loadCommands();
+resolveSong();
 ```
 
 ---
@@ -978,10 +977,10 @@ PascalCase
 Exemplos:
 
 ```js
-Player
-Queue
-Song
-Guild
+Player;
+Queue;
+Song;
+Guild;
 ```
 
 ---
@@ -997,9 +996,9 @@ SCREAMING_SNAKE_CASE
 Exemplos:
 
 ```js
-DEFAULT_VOLUME
-MAX_QUEUE_SIZE
-IDLE_TIMEOUT
+DEFAULT_VOLUME;
+MAX_QUEUE_SIZE;
+IDLE_TIMEOUT;
 ```
 
 ---
@@ -1071,7 +1070,7 @@ Sempre utilizar abertura de bloco na mesma linha.
 
 ```js
 if (condition) {
-    // ...
+  // ...
 }
 ```
 
@@ -1103,9 +1102,9 @@ Dar preferência para propriedades explícitas.
 
 ```js
 return {
-    title,
-    author,
-    duration,
+  title,
+  author,
+  duration,
 };
 ```
 
@@ -1188,9 +1187,9 @@ Nenhum erro deve ser ignorado.
 
 Todo erro deve seguir uma destas estratégias:
 
-* ser tratado localmente;
-* ser registrado através do logger;
-* ser propagado para a camada responsável pelo tratamento.
+- ser tratado localmente;
+- ser registrado através do logger;
+- ser propagado para a camada responsável pelo tratamento.
 
 Blocos `catch` vazios não são permitidos.
 
@@ -1360,10 +1359,10 @@ Quando uma funcionalidade for reutilizada em mais de um local, deve ser abstraí
 
 Uma nova dependência somente poderá ser adicionada quando:
 
-* resolver um problema real;
-* possuir manutenção ativa;
-* oferecer benefícios claros;
-* simplificar significativamente a implementação.
+- resolver um problema real;
+- possuir manutenção ativa;
+- oferecer benefícios claros;
+- simplificar significativamente a implementação.
 
 Evitar dependências para funcionalidades simples.
 
@@ -1376,23 +1375,23 @@ Toda função pública deve representar uma ação clara.
 Exemplos:
 
 ```js
-play()
-pause()
-resume()
-skip()
-add()
-remove()
-clear()
-destroy()
+play();
+pause();
+resume();
+skip();
+add();
+remove();
+clear();
+destroy();
 ```
 
 Evitar nomes genéricos como:
 
 ```js
-process()
-handle()
-execute()
-run()
+process();
+handle();
+execute();
+run();
 ```
 
 Exceto quando o contexto do módulo tornar seu significado inequívoco.
@@ -1403,11 +1402,11 @@ Exceto quando o contexto do módulo tornar seu significado inequívoco.
 
 Ao abrir qualquer arquivo do projeto, deve ser possível identificar imediatamente:
 
-* qual é sua responsabilidade;
-* quais dados ele controla;
-* quais operações ele disponibiliza;
-* quais módulos podem utilizá-lo;
-* quais módulos não podem acessá-lo diretamente.
+- qual é sua responsabilidade;
+- quais dados ele controla;
+- quais operações ele disponibiliza;
+- quais módulos podem utilizá-lo;
+- quais módulos não podem acessá-lo diretamente.
 
 Caso essas respostas não sejam evidentes, o módulo deve ser reestruturado antes da implementação de novas funcionalidades.
 
@@ -1431,9 +1430,9 @@ Existe exatamente uma Guild para cada servidor onde o bot está conectado.
 
 ## Responsabilidades
 
-* Identificar o servidor.
-* Armazenar configurações do servidor.
-* Manter referência ao Player daquele servidor.
+- Identificar o servidor.
+- Armazenar configurações do servidor.
+- Manter referência ao Player daquele servidor.
 
 ## Propriedades
 
@@ -1448,9 +1447,9 @@ updatedAt
 
 ## Regras
 
-* Uma Guild possui exatamente um Player.
-* Uma Guild nunca compartilha informações com outra Guild.
-* Toda configuração específica do servidor pertence à Guild.
+- Uma Guild possui exatamente um Player.
+- Uma Guild nunca compartilha informações com outra Guild.
+- Toda configuração específica do servidor pertence à Guild.
 
 ---
 
@@ -1462,12 +1461,12 @@ Existe apenas um Player por Guild.
 
 ## Responsabilidades
 
-* Controlar a reprodução.
-* Controlar a conexão de voz.
-* Controlar o estado da reprodução.
-* Controlar o volume.
-* Controlar os modos de reprodução.
-* Delegar a organização das músicas para a Queue.
+- Controlar a reprodução.
+- Controlar a conexão de voz.
+- Controlar o estado da reprodução.
+- Controlar o volume.
+- Controlar os modos de reprodução.
+- Delegar a organização das músicas para a Queue.
 
 ## Propriedades
 
@@ -1500,11 +1499,11 @@ DESTROYED
 
 ## Regras
 
-* Um Player pertence a apenas uma Guild.
-* Um Player possui exatamente uma Queue.
-* Um Player controla apenas uma reprodução por vez.
-* Um Player nunca pesquisa músicas.
-* Um Player nunca altera diretamente a Queue.
+- Um Player pertence a apenas uma Guild.
+- Um Player possui exatamente uma Queue.
+- Um Player controla apenas uma reprodução por vez.
+- Um Player nunca pesquisa músicas.
+- Um Player nunca altera diretamente a Queue.
 
 ---
 
@@ -1516,11 +1515,11 @@ Toda música passa obrigatoriamente pela Queue.
 
 ## Responsabilidades
 
-* Organizar a ordem das músicas.
-* Armazenar a música atual.
-* Armazenar as próximas músicas.
-* Armazenar o histórico (quando existir).
-* Aplicar regras de Loop e Shuffle.
+- Organizar a ordem das músicas.
+- Armazenar a música atual.
+- Armazenar as próximas músicas.
+- Armazenar o histórico (quando existir).
+- Aplicar regras de Loop e Shuffle.
 
 ## Propriedades
 
@@ -1537,10 +1536,10 @@ updatedAt
 
 ## Regras
 
-* A Queue não reproduz áudio.
-* A Queue não conhece Discord.
-* A Queue não realiza downloads.
-* A Queue nunca modifica o Player diretamente.
+- A Queue não reproduz áudio.
+- A Queue não conhece Discord.
+- A Queue não realiza downloads.
+- A Queue nunca modifica o Player diretamente.
 
 ---
 
@@ -1552,8 +1551,8 @@ Toda música adicionada ao sistema deve ser representada por uma Song.
 
 ## Responsabilidades
 
-* Armazenar os metadados da música.
-* Representar uma faixa independentemente da plataforma.
+- Armazenar os metadados da música.
+- Representar uma faixa independentemente da plataforma.
 
 ## Propriedades
 
@@ -1687,13 +1686,13 @@ Nenhuma entidade deve conhecer detalhes de implementação.
 
 As entidades não devem depender de:
 
-* discord.js
-* @discordjs/voice
-* FFmpeg
-* yt-dlp
-* YouTube
-* Spotify
-* SoundCloud
+- discord.js
+- @discordjs/voice
+- FFmpeg
+- yt-dlp
+- YouTube
+- Spotify
+- SoundCloud
 
 As entidades representam apenas o domínio da aplicação.
 
@@ -1703,12 +1702,12 @@ As entidades representam apenas o domínio da aplicação.
 
 Todas as entidades devem obedecer às seguintes regras:
 
-* possuir uma única responsabilidade;
-* representar apenas conceitos do domínio;
-* não executar regras de infraestrutura;
-* não acessar APIs externas;
-* não conhecer bibliotecas de terceiros;
-* não depender da implementação de outros módulos.
+- possuir uma única responsabilidade;
+- representar apenas conceitos do domínio;
+- não executar regras de infraestrutura;
+- não acessar APIs externas;
+- não conhecer bibliotecas de terceiros;
+- não depender da implementação de outros módulos.
 
 As entidades representam a base do sistema e devem permanecer estáveis durante todo o desenvolvimento.
 
@@ -1746,11 +1745,11 @@ Essa diferença é fundamental.
 
 Todo evento deve obedecer às seguintes regras:
 
-* possuir um nome único;
-* utilizar SCREAMING_SNAKE_CASE;
-* representar algo que aconteceu;
-* nunca executar lógica diretamente;
-* nunca depender de quem irá consumi-lo.
+- possuir um nome único;
+- utilizar SCREAMING_SNAKE_CASE;
+- representar algo que aconteceu;
+- nunca executar lógica diretamente;
+- nunca depender de quem irá consumi-lo.
 
 ---
 
@@ -2196,10 +2195,10 @@ Os eventos internos possuem apenas uma responsabilidade:
 
 Eles nunca devem:
 
-* executar regras de negócio;
-* modificar estado;
-* acessar outros módulos;
-* depender de quem irá recebê-los.
+- executar regras de negócio;
+- modificar estado;
+- acessar outros módulos;
+- depender de quem irá recebê-los.
 
 Essa separação mantém o sistema desacoplado e permite adicionar novas funcionalidades sem alterar o fluxo existente.
 
@@ -2219,10 +2218,10 @@ Nenhum módulo pode acessar diretamente o estado interno de outro módulo.
 
 Toda função pública deve:
 
-* possuir uma única responsabilidade;
-* receber apenas os dados necessários;
-* retornar um resultado previsível;
-* não expor detalhes internos da implementação.
+- possuir uma única responsabilidade;
+- receber apenas os dados necessários;
+- retornar um resultado previsível;
+- não expor detalhes internos da implementação.
 
 ---
 
@@ -3464,16 +3463,16 @@ Clear Queue
 
 Antes da execução de qualquer comando, poderão ser realizadas as seguintes validações:
 
-* comando válido;
-* permissões do usuário;
-* usuário conectado em canal de voz;
-* bot conectado;
-* usuário e bot no mesmo canal;
-* existência do Player;
-* existência da Queue;
-* estado do Player;
-* intervalo permitido para parâmetros;
-* URL válida.
+- comando válido;
+- permissões do usuário;
+- usuário conectado em canal de voz;
+- bot conectado;
+- usuário e bot no mesmo canal;
+- existência do Player;
+- existência da Queue;
+- estado do Player;
+- intervalo permitido para parâmetros;
+- URL válida.
 
 Cada comando executa apenas as validações necessárias.
 
@@ -3493,15 +3492,15 @@ O Command apenas transforma esse resultado em uma resposta para o Discord.
 
 Commands:
 
-* receber parâmetros;
-* chamar Services;
-* responder à interação.
+- receber parâmetros;
+- chamar Services;
+- responder à interação.
 
 Services:
 
-* executar regras de negócio;
-* coordenar os módulos;
-* controlar o fluxo completo.
+- executar regras de negócio;
+- coordenar os módulos;
+- controlar o fluxo completo.
 
 Os demais módulos nunca devem ser chamados diretamente pelos Commands.
 

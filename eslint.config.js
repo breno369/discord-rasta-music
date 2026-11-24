@@ -22,11 +22,11 @@ export default defineConfig([
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      'eqeqeq': ['error', 'always'],
+      eqeqeq: ['error', 'always'],
       'no-var': 'error',
       'prefer-const': 'error',
       'no-console': 'error',
-      'curly': ['error', 'all'],
+      curly: ['error', 'all'],
       'no-multiple-empty-lines': [
         'error',
         {
@@ -49,10 +49,10 @@ export default defineConfig([
       'prefer-arrow-callback': 'error',
       'no-unreachable': 'error',
       'no-shadow': 'error',
-    }
+    },
   },
 
-  eslintConfigPrettier
+  eslintConfigPrettier,
 ]);
 
 import eslintConfigPrettier from 'eslint-config-prettier';
