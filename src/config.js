@@ -1,14 +1,79 @@
-// import 'dotenv/config';
+import { MISSING_DISCORD_TOKEN_ERROR } from './constants/errors.js';
+import {
+  DEFAULT_PIPER_LENGTH_SCALE,
+  DEFAULT_PIPER_SENTENCE_SILENCE,
+  DEFAULT_PIPER_VOLUME,
+  ENV_KEYS,
+} from './constants/settings.js';
 
-export default {
-	token: process.env.DISCORD_TOKEN,
-	targetUserIds: process.env.TARGET_USER_IDS?.split(',') ?? [],
-	targetChannelIds: process.env.TARGET_CHANNEL_IDS?.split(',') ?? [],
+function parseList(value) {
+  if (!value) {
+    return [];
+  }
 
-	piper: {
-		model: process.env.PIPER_MODEL,
-		volume: Number(process.env.PIPER_VOLUME ?? 1),
-		lengthScale: Number(process.env.PIPER_LENGTH_SCALE ?? 1.05),
-		sentenceSilence: Number(process.env.PIPER_SENTENCE_SILENCE ?? 0.2),
-	},
+  return value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+function parseNumber(name, fallback) {
+  const rawValue = process.env[name];
+
+  if (!rawValue || rawValue.trim() === '') {
+    return fallback;
+  }
+
+  const parsedValue = Number(rawValue);
+
+  return Number.isFinite(parsedValue) ? parsedValue : fallback;
+}
+
+function readConfig() {
+  const token = process.env[ENV_KEYS.DISCORD_TOKEN];
+
+  if (!token || token.trim() === '') {
+    throw new Error(MISSING_DISCORD_TOKEN_ERROR);
+  }
+
+  return {
+    token: token.trim(),
+    applicationId: process.env[ENV_KEYS.CLIENT_ID] ?? '',
+    targetUserIds: parseList(process.env[ENV_KEYS.TARGET_USER_IDS]),
+    targetChannelIds: parseList(process.env[ENV_KEYS.TARGET_CHANNEL_IDS]),
+    piper: {
+      model: process.env[ENV_KEYS.PIPER_MODEL] ?? '',
+      volume: parseNumber(ENV_KEYS.PIPER_VOLUME, DEFAULT_PIPER_VOLUME),
+      lengthScale: parseNumber(ENV_KEYS.PIPER_LENGTH_SCALE, DEFAULT_PIPER_LENGTH_SCALE),
+      sentenceSilence: parseNumber(ENV_KEYS.PIPER_SENTENCE_SILENCE, DEFAULT_PIPER_SENTENCE_SILENCE),
+    },
+  };
+}
+
+let currentConfig = null;
+
+function ensureConfig() {
+  if (currentConfig === null) {
+    currentConfig = readConfig();
+  }
+
+  return currentConfig;
+}
+
+const config = {
+  get(key) {
+    const values = ensureConfig();
+
+    return key === undefined ? values : values[key];
+  },
+  has(key) {
+    return Object.hasOwn(ensureConfig(), key);
+  },
+  reload() {
+    currentConfig = readConfig();
+
+    return currentConfig;
+  },
 };
+
+export default config;
