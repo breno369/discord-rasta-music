@@ -257,6 +257,19 @@ Implementação concreta
 - Corrigida a resposta de falha em `src/events/interaction/interaction-create.js` para tratar interações adiadas, respondidas e tokens expirados.
 - Substituído `ephemeral: true` por `flags: MessageFlags.Ephemeral` nas respostas de interação.
 
+### Fixed — Music Error Reporting
+
+- Corrigido `toFailure()` em `src/services/music-service.js` para registrar sempre o erro real com `logger.error`, incluindo a cadeia de `cause`.
+- Adicionado o detalhe da causa às respostas efêmeras de falha, formatado em `src/commands/music/response.js` com limite de tamanho.
+- Ajustado `src/download/yt-dlp.js` para não tratar avisos no `stderr` como falha quando o código de saída é `0`.
+- Adicionado `await` às chamadas do music service nos comandos de música, garantindo a conclusão da operação antes da resposta.
+
+### Changed — yt-dlp and Voice Dependencies
+
+- Adicionado `--no-warnings` aos argumentos base do `yt-dlp` e migrada a execução para `spawn`, com verificação explícita do código de saída.
+- Adicionados timeout e limite de tamanho de saída ao wrapper do `yt-dlp`, com mensagens de erro específicas.
+- Adicionada a dependência `@discordjs/opus` e aprovado seu script de build em `pnpm-workspace.yaml` para suporte a codificação Opus no `@discordjs/voice`.
+
 ---
 
 ## [0.1.0] - Em desenvolvimento
