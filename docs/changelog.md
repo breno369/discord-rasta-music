@@ -249,6 +249,14 @@ Implementação concreta
 - Adicionadas as variáveis opcionais `YT_DLP_PATH` e `FFMPEG_PATH` à configuração.
 - Ajustado `src/client/command-loader.js` para ignorar módulos auxiliares que não exportam comandos Slash.
 
+### Fixed — Discord Interactions
+
+- Corrigido o timeout do comando `/play` com `deferReply()` antes da busca e da resolução de streams.
+- Corrigido o envio de mensagens vazias em `replyWithResult()` com fallback de texto padrão.
+- Ajustadas as respostas de interações adiadas para utilizar `editReply()` quando aplicável.
+- Corrigida a resposta de falha em `src/events/interaction/interaction-create.js` para tratar interações adiadas, respondidas e tokens expirados.
+- Substituído `ephemeral: true` por `flags: MessageFlags.Ephemeral` nas respostas de interação.
+
 ---
 
 ## [0.1.0] - Em desenvolvimento

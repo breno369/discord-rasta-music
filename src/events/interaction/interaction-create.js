@@ -1,4 +1,4 @@
-import { Events } from 'discord.js';
+import { Events, MessageFlags } from 'discord.js';
 
 import { getCommand } from '../../client/command-loader.js';
 import { COMMAND_FAILURE_RESPONSE, UNKNOWN_COMMAND_RESPONSE } from '../../constants/commands.js';
@@ -11,12 +11,29 @@ import { logger } from '../../utils/logger.js';
 export const eventName = Events.InteractionCreate;
 
 async function sendFailureResponse(interaction) {
-  if (interaction.replied || interaction.deferred) {
-    await interaction.followUp({ content: COMMAND_FAILURE_RESPONSE, ephemeral: true });
-    return;
-  }
+  const payload = {
+    content: COMMAND_FAILURE_RESPONSE,
+    flags: MessageFlags.Ephemeral,
+  };
 
-  await interaction.reply({ content: COMMAND_FAILURE_RESPONSE, ephemeral: true });
+  try {
+    if (interaction.deferred) {
+      await interaction.editReply(payload);
+      return;
+    }
+
+    if (interaction.replied) {
+      await interaction.followUp(payload);
+      return;
+    }
+
+    await interaction.reply(payload);
+  } catch (error) {
+    logger.error(
+      { err: error, command: interaction.commandName },
+      INTERACTION_ROUTING_FAILED_ERROR,
+    );
+  }
 }
 
 export async function handler(interaction) {
@@ -28,7 +45,10 @@ export async function handler(interaction) {
 
   if (!command) {
     logger.warn({ command: interaction.commandName }, UNKNOWN_COMMAND_WARNING);
-    await interaction.reply({ content: UNKNOWN_COMMAND_RESPONSE, ephemeral: true });
+    await interaction.reply({
+      content: UNKNOWN_COMMAND_RESPONSE,
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 

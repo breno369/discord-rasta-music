@@ -1,4 +1,4 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 
 import {
   PLAY_COMMAND_DESCRIPTION,
@@ -20,5 +20,6 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function respond(interaction) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   await replyWithResult(interaction, musicService.play(interaction));
 }

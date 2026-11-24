@@ -1,4 +1,4 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 
 import {
   PING_COMMAND_DESCRIPTION,
@@ -11,5 +11,5 @@ export const data = new SlashCommandBuilder()
   .setDescription(PING_COMMAND_DESCRIPTION);
 
 export async function respond(interaction) {
-  await interaction.reply({ content: PING_RESPONSE, ephemeral: true });
+  await interaction.reply({ content: PING_RESPONSE, flags: MessageFlags.Ephemeral });
 }

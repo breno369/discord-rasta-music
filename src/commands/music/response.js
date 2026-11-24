@@ -1,4 +1,4 @@
-import { EmbedBuilder } from 'discord.js';
+import { EmbedBuilder, MessageFlags } from 'discord.js';
 
 import {
   COMMAND_FAILURE_RESPONSE,
@@ -17,6 +17,17 @@ import {
 import { RESULT_CODES } from '../../constants/settings.js';
 import { formatTemplate, truncateText } from '../../utils/format.js';
 
+function normalizeContent(content) {
+  return typeof content === 'string' && content.trim() !== '' ? content : COMMAND_FAILURE_RESPONSE;
+}
+
+function hasPayload(payload) {
+  return Boolean(
+    (payload.content && payload.content.trim() !== '') ||
+    (payload.embeds && payload.embeds.length > 0),
+  );
+}
+
 function buildQueueEmbed(queue) {
   const sections = [];
 
@@ -26,9 +37,11 @@ function buildQueueEmbed(queue) {
     );
   }
 
-  if (queue.upcoming.length > 0) {
+  const upcoming = Array.isArray(queue.upcoming) ? queue.upcoming : [];
+
+  if (upcoming.length > 0) {
     sections.push(QUEUE_UPCOMING_HEADER);
-    queue.upcoming.forEach((song, index) => {
+    upcoming.forEach((song, index) => {
       sections.push(
         formatTemplate(QUEUE_ITEM_TEMPLATE, {
           index: index + 1,
@@ -50,26 +63,46 @@ function buildQueueEmbed(queue) {
 
 export function buildReply(result) {
   if (!result.ok) {
-    return { content: result.message, ephemeral: true };
+    return {
+      content: normalizeContent(result.message),
+      flags: MessageFlags.Ephemeral,
+    };
   }
 
   const messages = Object.freeze({
-    [RESULT_CODES.PLAY_ADDED]: formatTemplate(PLAY_ADDED_TEMPLATE, {
-      title: truncateText(result.song.title),
-    }),
     [RESULT_CODES.PAUSED]: PAUSED_RESPONSE,
     [RESULT_CODES.RESUMED]: RESUMED_RESPONSE,
     [RESULT_CODES.SKIPPED]: SKIPPED_RESPONSE,
     [RESULT_CODES.STOPPED]: STOPPED_RESPONSE,
   });
+  let content = messages[result.code];
 
-  if (result.code === RESULT_CODES.QUEUE) {
+  if (result.code === RESULT_CODES.PLAY_ADDED && result.song?.title) {
+    content = formatTemplate(PLAY_ADDED_TEMPLATE, {
+      title: truncateText(result.song.title),
+    });
+  }
+
+  if (result.code === RESULT_CODES.QUEUE && result.queue) {
     return { embeds: [buildQueueEmbed(result.queue)] };
   }
 
-  return { content: messages[result.code] ?? COMMAND_FAILURE_RESPONSE, ephemeral: true };
+  return {
+    content: normalizeContent(content),
+    flags: MessageFlags.Ephemeral,
+  };
 }
 
 export async function replyWithResult(interaction, result) {
-  await interaction.reply(buildReply(result));
+  const payload = buildReply(result);
+  const safePayload = hasPayload(payload)
+    ? payload
+    : { content: COMMAND_FAILURE_RESPONSE, flags: MessageFlags.Ephemeral };
+
+  if (interaction.deferred || interaction.replied) {
+    await interaction.editReply(safePayload);
+    return;
+  }
+
+  await interaction.reply(safePayload);
 }
