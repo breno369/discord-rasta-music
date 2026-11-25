@@ -18,14 +18,13 @@ export const YT_DLP_TIMEOUT_MS = 30000;
 export const YT_DLP_MAX_BUFFER_BYTES = 5 * 1024 * 1024;
 export const YT_DLP_SUCCESS_EXIT_CODE = 0;
 export const YT_DLP_BASE_ARGS = Object.freeze(['--no-warnings']);
+export const PROCESS_TERMINATION_SIGNAL = 'SIGTERM';
 export const SECONDS_PER_MINUTE = 60;
 export const STREAM_CACHE_TTL_MS = 60000;
 
 export const FFMPEG_BINARY = 'ffmpeg';
-export const FFMPEG_ARGS = Object.freeze([
-  '-hide_banner',
-  '-loglevel',
-  'error',
+export const FFMPEG_BASE_ARGS = Object.freeze(['-hide_banner', '-loglevel', 'error']);
+export const FFMPEG_RECONNECT_ARGS = Object.freeze([
   '-reconnect',
   '1',
   '-reconnect_streamed',
@@ -33,9 +32,15 @@ export const FFMPEG_ARGS = Object.freeze([
   '-reconnect_delay_max',
   '5',
 ]);
+export const FFMPEG_ARGS = Object.freeze([...FFMPEG_BASE_ARGS, ...FFMPEG_RECONNECT_ARGS]);
+export const FFMPEG_INPUT_ARGUMENT = '-i';
+export const FFMPEG_INPUT_PIPE = 'pipe:0';
 export const FFMPEG_OUTPUT_ARGS = Object.freeze(['-vn', '-ac', '2', '-f', 'opus', 'pipe:1']);
+export const EPIPE_ERROR_CODE = 'EPIPE';
 export const FFMPEG_VOLUME_FILTER_ARGUMENT = '-af';
 export const FFMPEG_VOLUME_FILTER_NAME = 'volume';
+export const FFMPEG_SUCCESS_EXIT_CODE = 0;
+export const FFMPEG_STDERR_MAX_LENGTH = 2048;
 
 export const INTERNAL_EVENTS = Object.freeze({
   VOICE_DISCONNECTED: 'VOICE_DISCONNECTED',
@@ -138,6 +143,7 @@ export const YT_DLP_ARGS = Object.freeze({
   METADATA: Object.freeze(['--dump-json', '--no-playlist', '--skip-download']),
   STREAM: Object.freeze(['-f', 'bestaudio', '-g', '--no-playlist']),
 });
+export const YT_DLP_STREAM_ARGS = Object.freeze(['--no-playlist', '-f', 'bestaudio', '-o', '-']);
 
 export const COMMANDS_DIRECTORY = new URL('../commands/', import.meta.url);
 

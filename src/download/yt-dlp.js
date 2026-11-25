@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 
 import config from '../config.js';
 import {
@@ -7,43 +8,43 @@ import {
   YT_DLP_TIMEOUT_ERROR,
 } from '../constants/errors.js';
 import {
+  PROCESS_TERMINATION_SIGNAL,
   YT_DLP_BASE_ARGS,
   YT_DLP_MAX_BUFFER_BYTES,
+  YT_DLP_STREAM_ARGS,
   YT_DLP_SUCCESS_EXIT_CODE,
   YT_DLP_TIMEOUT_MS,
 } from '../constants/settings.js';
 import { logger } from '../utils/logger.js';
 
-function createOutputCollector(child) {
-  let stdout = '';
-  let stderr = '';
+function createTextCollector(stream, maxLength) {
+  let value = '';
   let overflow = false;
 
-  function collect(stream, append) {
-    stream.setEncoding('utf8');
-    stream.on('data', (chunk) => {
-      const size = stdout.length + stderr.length + chunk.length;
+  stream.setEncoding('utf8');
+  stream.on('data', (chunk) => {
+    if (overflow || value.length + chunk.length > maxLength) {
+      overflow = true;
+      return;
+    }
 
-      if (overflow || size > YT_DLP_MAX_BUFFER_BYTES) {
-        overflow = true;
-        return;
-      }
-
-      append(chunk);
-    });
-  }
-
-  collect(child.stdout, (chunk) => {
-    stdout += chunk;
-  });
-  collect(child.stderr, (chunk) => {
-    stderr += chunk;
+    value += chunk;
   });
 
   return {
-    getStdout: () => stdout,
-    getStderr: () => stderr,
+    get: () => value,
     hasOverflow: () => overflow,
+  };
+}
+
+function createOutputCollector(child) {
+  const stdout = createTextCollector(child.stdout, YT_DLP_MAX_BUFFER_BYTES);
+  const stderr = createTextCollector(child.stderr, YT_DLP_MAX_BUFFER_BYTES);
+
+  return {
+    getStdout: stdout.get,
+    getStderr: stderr.get,
+    hasOverflow: () => stdout.hasOverflow() || stderr.hasOverflow(),
   };
 }
 
@@ -105,4 +106,89 @@ export function runYtDlp(args) {
       rejectWith(YT_DLP_EXECUTION_ERROR, { code, stderr: output.getStderr() }, cause);
     });
   });
+}
+
+export function createYtDlpAudioStream(videoUrl) {
+  const executable = config.get('ytDlpPath');
+  const commandArgs = [...YT_DLP_BASE_ARGS, ...YT_DLP_STREAM_ARGS, videoUrl];
+  const child = spawn(executable, commandArgs, { windowsHide: true });
+  const stderr = createTextCollector(child.stderr, YT_DLP_MAX_BUFFER_BYTES);
+  const output = new PassThrough();
+  let startTimer = null;
+  let settled = false;
+  let outputClosed = false;
+
+  function terminate() {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill(PROCESS_TERMINATION_SIGNAL);
+    }
+  }
+
+  function fail(message, context = {}, cause = null) {
+    if (settled) {
+      return;
+    }
+
+    settled = true;
+    clearTimeout(startTimer);
+    startTimer = null;
+    terminate();
+
+    const error = new Error(message, cause ? { cause } : undefined);
+    logger.error({ err: cause ?? error, input: videoUrl, ...context }, message);
+    output.destroy(error);
+  }
+
+  function clearStartTimer() {
+    clearTimeout(startTimer);
+    startTimer = null;
+  }
+
+  startTimer = setTimeout(() => {
+    fail(YT_DLP_TIMEOUT_ERROR, { stderr: stderr.get() }, new Error(YT_DLP_TIMEOUT_ERROR));
+  }, YT_DLP_TIMEOUT_MS);
+
+  child.stdout.on('data', clearStartTimer);
+  child.stdout.on('error', (error) => {
+    fail(YT_DLP_EXECUTION_ERROR, {}, error);
+  });
+  child.stdout.pipe(output, { end: false });
+
+  child.on('error', (error) => {
+    fail(YT_DLP_EXECUTION_ERROR, {}, error);
+  });
+
+  child.on('close', (code, signal) => {
+    clearStartTimer();
+
+    if (settled) {
+      return;
+    }
+
+    if (signal === PROCESS_TERMINATION_SIGNAL && outputClosed) {
+      settled = true;
+      logger.debug({ input: videoUrl }, 'yt-dlp stream stopped by consumer.');
+      return;
+    }
+
+    if (code === YT_DLP_SUCCESS_EXIT_CODE && signal === null) {
+      settled = true;
+      if (stderr.get()) {
+        logger.debug({ input: videoUrl, stderr: stderr.get() }, 'yt-dlp reported warnings.');
+      }
+      output.end();
+      return;
+    }
+
+    const cause = new Error(`${YT_DLP_EXECUTION_ERROR} Exit code: ${code}. Signal: ${signal}.`);
+    fail(cause.message, { code, signal, stderr: stderr.get() }, cause);
+  });
+
+  output.on('close', () => {
+    outputClosed = true;
+    clearStartTimer();
+    terminate();
+  });
+
+  return output;
 }

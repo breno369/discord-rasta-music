@@ -16,6 +16,7 @@ import {
   VOICE_FAILED_RESPONSE,
 } from '../constants/commands.js';
 import {
+  PLAYBACK_ERROR,
   SERVICE_FAILED_ERROR,
   SOURCE_RESOLUTION_ERROR,
   STREAM_RESOLUTION_ERROR,
@@ -27,7 +28,7 @@ import {
   QUEUE_DISPLAY_LIMIT,
   RESULT_CODES,
 } from '../constants/settings.js';
-import { resolve as resolveStreamUrl } from '../download/downloader.js';
+import { resolve as resolveAudioInput } from '../download/downloader.js';
 import { destroyGuild, ensureGuild, getGuild } from '../models/guild.js';
 import { Song } from '../models/song.js';
 import { resolveInput } from '../sources/index.js';
@@ -113,9 +114,9 @@ async function resolveSong(input, requestedBy) {
 
 async function resolveStream(song) {
   try {
-    const streamUrl = await resolveStreamUrl(song);
+    const audioInput = await resolveAudioInput(song);
 
-    return song.withStreamUrl(streamUrl);
+    return { song, audioInput };
   } catch (error) {
     throw new SessionError(ERROR_CODES.DOWNLOAD_FAILED, STREAM_RESOLUTION_ERROR, error);
   }
@@ -179,7 +180,8 @@ export function play(interaction) {
     }
 
     try {
-      await player.play(await resolveStream(song));
+      const { song: currentSong, audioInput } = await resolveStream(song);
+      await player.play(currentSong, audioInput);
     } catch (error) {
       queueService.discardCurrent(guildId);
       throw error;
@@ -261,8 +263,18 @@ export function disconnect(guildId) {
     return false;
   }
 
-  player.destroy();
-  disconnectVoice(guildId);
+  try {
+    player.destroy();
+  } catch (error) {
+    logger.error({ err: error, guildId }, PLAYBACK_ERROR);
+  }
+
+  try {
+    disconnectVoice(guildId);
+  } catch (error) {
+    logger.error({ err: error, guildId }, VOICE_CONNECTION_ERROR);
+  }
+
   destroyGuild(guildId);
 
   return true;

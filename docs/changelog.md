@@ -270,6 +270,29 @@ Implementação concreta
 - Adicionados timeout e limite de tamanho de saída ao wrapper do `yt-dlp`, com mensagens de erro específicas.
 - Adicionada a dependência `@discordjs/opus` e aprovado seu script de build em `pnpm-workspace.yaml` para suporte a codificação Opus no `@discordjs/voice`.
 
+### Fixed — Music Session Lifecycle
+
+- Corrigido o auto-leave em `src/events/voice/voice-state.js` para ignorar atualizações do próprio bot mesmo quando `newState.member` não está em cache.
+- Ajustada a detecção de canal vazio para usar `guild.voiceStates.cache`, evitando o uso indevido de `channel.members`.
+- Registrado `logger.error` nas falhas de reconexão de voz e encapsulado o handler de `voiceStateUpdate` com log de erro.
+- Corrigida a ordem de limpeza em `src/voice/state.js` para preservar a conexão até a sessão ser encerrada, evitando estado órfão.
+- Ajustado `music-service.disconnect()` para registrar falhas de destruição e sempre remover a sessão da guild.
+- Corrigida a transição do Player para `PLAYING` após o início real da reprodução.
+
+### Changed — FFmpeg Diagnostics
+
+- Capturado o `stderr` do FFmpeg com log em nível `error` e propagação da falha para o stream de áudio.
+- Confirmados os argumentos de reconexão HTTP (`-reconnect`, `-reconnect_streamed`, `-reconnect_delay_max`) antes de `-i` e a assinatura do player antes de `play()`.
+
+### Changed — Audio Stream Pipeline
+
+- Definido `FFMPEG_PATH=/usr/bin/ffmpeg` no ambiente local para usar a versão funcional do FFmpeg.
+- Substituídas as URLs temporárias do `googlevideo.com` por um pipe direto da saída do `yt-dlp` para o FFmpeg em YouTube e SoundCloud.
+- Mantidas URLs HTTP diretas apenas para fontes `local`.
+- Adicionado suporte a entrada `pipe:0` no wrapper do FFmpeg, sem os argumentos de reconexão HTTP nesse modo, com tratamento de `EPIPE`, sinais de encerramento e limpeza dos processos filhos.
+- Adicionado ao wrapper de streaming do `yt-dlp` limite de `stderr`, timeout até o primeiro chunk, verificação do código de saída e encerramento do processo quando o consumidor fecha o stream.
+- Validado o fluxo ponta a ponta com `https://www.youtube.com/watch?v=uaEEMeuujTs`, confirmando chunks `ogg/opus` no `PassThrough` sem `403 Forbidden`.
+
 ---
 
 ## [0.1.0] - Em desenvolvimento

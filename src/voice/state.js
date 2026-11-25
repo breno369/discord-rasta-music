@@ -31,9 +31,9 @@ export function removeConnection(guildId) {
 export function notifyDisconnect(guildId) {
   const onDisconnect = connections.get(guildId)?.onDisconnect;
 
-  removeConnection(guildId);
-
   if (onDisconnect) {
     void onDisconnect();
   }
+
+  removeConnection(guildId);
 }

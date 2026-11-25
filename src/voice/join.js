@@ -20,7 +20,7 @@ function watchConnection(guildId, connection) {
         entersState(connection, VoiceConnectionStatus.Connecting, VOICE_CONNECTION_TIMEOUT_MS),
       ]);
     } catch (error) {
-      logger.warn({ err: error, guildId }, VOICE_RECONNECT_FAILED_ERROR);
+      logger.error({ err: error, guildId }, VOICE_RECONNECT_FAILED_ERROR);
       connection.destroy();
       notifyDisconnect(guildId);
     }

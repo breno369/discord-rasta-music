@@ -5,6 +5,7 @@ import {
   NO_CURRENT_SONG_ERROR,
   PLAYBACK_ERROR,
   PLAYBACK_START_FAILED_ERROR,
+  STREAM_RESOLUTION_ERROR,
   VOICE_CONNECTION_ERROR,
 } from '../constants/errors.js';
 import {
@@ -57,9 +58,13 @@ export class Player {
     });
   }
 
-  async play(song) {
-    if (!song?.streamUrl) {
+  async play(song, audioInput) {
+    if (!song) {
       throw new Error(NO_CURRENT_SONG_ERROR);
+    }
+
+    if (audioInput === null || audioInput === undefined) {
+      throw new Error(STREAM_RESOLUTION_ERROR);
     }
 
     this.#clearIdleTimer();
@@ -75,10 +80,11 @@ export class Player {
     const playing = this.#waitForPlaying();
 
     try {
-      this.#resource = createAudioStreamResource(song.streamUrl, this.#volume);
+      this.#resource = createAudioStreamResource(audioInput, this.#volume);
       subscribe(connection, this.#audioPlayer);
       this.#audioPlayer.play(this.#resource);
       await playing;
+      this.#setState(PLAYER_STATES.PLAYING);
     } catch (error) {
       this.#resource = null;
       this.#setState(PLAYER_STATES.IDLE);
@@ -223,13 +229,13 @@ export class Player {
       return;
     }
 
-    const resolved = await this.#resolveStream(next);
+    const { song, audioInput } = await this.#resolveStream(next);
 
     if (this.#state === PLAYER_STATES.DESTROYED || this.#state === PLAYER_STATES.STOPPED) {
       return;
     }
 
-    await this.play(resolved);
+    await this.play(song, audioInput);
   }
 
   #selectNextSong() {
