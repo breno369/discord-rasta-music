@@ -9,7 +9,15 @@ import { VOICE_CONNECTION_TIMEOUT_MS } from '../constants/settings.js';
 import { logger } from '../utils/logger.js';
 import { getConnection, notifyDisconnect, removeConnection, storeConnection } from './state.js';
 
+const watchedConnections = new WeakSet();
+
 function watchConnection(guildId, connection) {
+  if (watchedConnections.has(connection)) {
+    return;
+  }
+
+  watchedConnections.add(connection);
+
   connection.on('error', (error) => {
     logger.error({ err: error, guildId }, VOICE_CONNECTION_ERROR);
   });
@@ -22,8 +30,10 @@ function watchConnection(guildId, connection) {
     } catch (error) {
       logger.error({ err: error, guildId }, VOICE_RECONNECT_FAILED_ERROR);
       connection.destroy();
-      notifyDisconnect(guildId);
     }
+  });
+  connection.on(VoiceConnectionStatus.Destroyed, () => {
+    notifyDisconnect(guildId);
   });
 }
 

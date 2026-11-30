@@ -3,7 +3,7 @@ import { Events } from 'discord.js';
 import { VOICE_STATE_CHANGE_FAILED_ERROR } from '../../constants/errors.js';
 import * as musicService from '../../services/music-service.js';
 import { logger } from '../../utils/logger.js';
-import { getVoiceChannelId } from '../../voice/state.js';
+import { getVoiceChannelId, updateConnectionChannel } from '../../voice/state.js';
 
 export const eventName = Events.VoiceStateUpdate;
 
@@ -11,10 +11,14 @@ function getBotId(guild) {
   return guild.members?.me?.id ?? guild.client?.user?.id ?? null;
 }
 
-function isBotState(state, guild) {
+function isSelfState(state, guild) {
   const botId = getBotId(guild) ?? state.client?.user?.id ?? null;
 
-  return Boolean(state.member?.user?.bot) || (botId !== null && state.id === botId);
+  return botId !== null && state.id === botId;
+}
+
+function isBotState(state, guild) {
+  return Boolean(state.member?.user?.bot) || isSelfState(state, guild);
 }
 
 function isVoiceChannelEmpty(guild, channelId) {
@@ -27,8 +31,38 @@ function isVoiceChannelEmpty(guild, channelId) {
   return !voiceStates.some((state) => state.channelId === channelId && !isBotState(state, guild));
 }
 
+function handleSelfState(newState) {
+  const { guild } = newState;
+  const guildId = guild.id;
+
+  if (!musicService.hasSession(guildId)) {
+    return;
+  }
+
+  if (!newState.channelId) {
+    logger.info({ guildId }, 'Bot left the voice channel; closing music session.');
+    musicService.disconnect(guildId);
+    return;
+  }
+
+  const channelId = getVoiceChannelId(guildId);
+
+  if (channelId && channelId !== newState.channelId) {
+    updateConnectionChannel(guildId, newState.channelId);
+    logger.info(
+      { guildId, previous: channelId, current: newState.channelId },
+      'Bot was moved to another voice channel.',
+    );
+  }
+}
+
 export async function handler(_oldState, newState) {
   const { guild } = newState;
+
+  if (isSelfState(newState, guild)) {
+    handleSelfState(newState);
+    return;
+  }
 
   if (isBotState(newState, guild)) {
     return;
