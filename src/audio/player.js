@@ -22,6 +22,7 @@ import { logger } from '../utils/logger.js';
 import { getConnection } from '../voice/state.js';
 import { subscribe, unsubscribe } from './connection.js';
 import { createAudioStreamResource } from './dispatcher.js';
+import { applyVolume } from './filters.js';
 import { createQueue } from './queue.js';
 import { clampVolume } from './volume.js';
 
@@ -214,12 +215,23 @@ export class Player {
     this.#clearIdleTimer();
   }
 
+  startIdleTimer() {
+    this.#startIdleTimer();
+  }
+
   setVolume(volume) {
     this.#volume = clampVolume(volume);
+    applyVolume(this.#resource, this.#volume);
+
+    return this.#volume;
   }
 
   setLoopMode(mode) {
     this.#queue.setLoopMode(mode);
+  }
+
+  getLoopMode() {
+    return this.#queue.getLoopMode();
   }
 
   setShuffle(enabled) {

@@ -15,6 +15,7 @@ import {
   FFMPEG_SUCCESS_EXIT_CODE,
   FFMPEG_VOLUME_FILTER_ARGUMENT,
   FFMPEG_VOLUME_FILTER_NAME,
+  NEUTRAL_VOLUME_SCALAR,
   PROCESS_TERMINATION_SIGNAL,
 } from '../constants/settings.js';
 import { logger } from './logger.js';
@@ -36,7 +37,7 @@ function describeInput(audioInput) {
   return typeof audioInput === 'string' ? audioInput : null;
 }
 
-export function createFfmpegStream(audioInput, volumeScalar) {
+export function createFfmpegStream(audioInput, volumeScalar = NEUTRAL_VOLUME_SCALAR) {
   const executable = config.get('ffmpegPath') || FFMPEG_BINARY;
   const isPiped = audioInput instanceof Readable;
   const inputArguments = isPiped

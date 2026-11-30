@@ -2,8 +2,13 @@ import { Player } from '../audio/player.js';
 import {
   COMMAND_FAILURE_RESPONSE,
   DOWNLOAD_FAILED_RESPONSE,
+  INVALID_LOOP_MODE_RESPONSE,
   INVALID_QUERY_RESPONSE,
+  INVALID_QUEUE_POSITION_RESPONSE,
   INVALID_STATE_RESPONSE,
+  INVALID_VOLUME_RESPONSE,
+  INSUFFICIENT_UPCOMING_RESPONSE,
+  LOOP_MODE_OPTION_NAME,
   NO_ACTIVE_PLAYER_RESPONSE,
   NO_BOT_PERMISSIONS_RESPONSE,
   NO_CURRENT_SONG_RESPONSE,
@@ -11,10 +16,12 @@ import {
   PLAYBACK_FAILED_RESPONSE,
   PLAY_QUERY_OPTION_NAME,
   QUEUE_EMPTY_RESPONSE,
+  QUEUE_POSITION_OPTION_NAME,
   SOURCE_FAILED_RESPONSE,
   UNSUPPORTED_SOURCE_RESPONSE,
   VOICE_CHANNEL_MISMATCH_RESPONSE,
   VOICE_FAILED_RESPONSE,
+  VOLUME_LEVEL_OPTION_NAME,
 } from '../constants/commands.js';
 import {
   PLAYBACK_ERROR,
@@ -25,6 +32,7 @@ import {
 } from '../constants/errors.js';
 import {
   ERROR_CODES,
+  MIN_SHUFFLE_TRACKS,
   PLAYER_STATES,
   QUEUE_DISPLAY_LIMIT,
   RESULT_CODES,
@@ -35,7 +43,14 @@ import { Song } from '../models/song.js';
 import { resolveInput } from '../sources/index.js';
 import { logger } from '../utils/logger.js';
 import { validateVoiceChannel, validateVoiceState } from '../validators/channel.js';
-import { validateQuery, ValidationError } from '../validators/command.js';
+import {
+  validateLoopMode,
+  validateQuery,
+  validateQueuePosition,
+  validateUpcomingCount,
+  validateVolumeLevel,
+  ValidationError,
+} from '../validators/command.js';
 import { validateBotPermissions } from '../validators/permissions.js';
 import { validatePlayInput } from '../validators/url.js';
 import { connect } from '../voice/join.js';
@@ -52,6 +67,10 @@ const RESPONSE_MESSAGES = Object.freeze({
   [ERROR_CODES.NO_ACTIVE_PLAYER]: NO_ACTIVE_PLAYER_RESPONSE,
   [ERROR_CODES.NO_CURRENT_SONG]: NO_CURRENT_SONG_RESPONSE,
   [ERROR_CODES.INVALID_PLAYER_STATE]: INVALID_STATE_RESPONSE,
+  [ERROR_CODES.INVALID_QUEUE_POSITION]: INVALID_QUEUE_POSITION_RESPONSE,
+  [ERROR_CODES.INSUFFICIENT_UPCOMING]: INSUFFICIENT_UPCOMING_RESPONSE,
+  [ERROR_CODES.INVALID_LOOP_MODE]: INVALID_LOOP_MODE_RESPONSE,
+  [ERROR_CODES.INVALID_VOLUME]: INVALID_VOLUME_RESPONSE,
   [ERROR_CODES.QUEUE_EMPTY]: QUEUE_EMPTY_RESPONSE,
   [ERROR_CODES.SOURCE_FAILED]: SOURCE_FAILED_RESPONSE,
   [ERROR_CODES.DOWNLOAD_FAILED]: DOWNLOAD_FAILED_RESPONSE,
@@ -302,6 +321,115 @@ export function queue(interaction) {
 
     return { ok: true, code: RESULT_CODES.QUEUE, queue: snapshot };
   });
+}
+
+export function remove(interaction) {
+  return guard(() => {
+    getPlayer(interaction);
+
+    const { guildId } = interaction;
+    const upcomingCount = queueService.getUpcomingCount(guildId);
+    const position = validateQueuePosition(
+      interaction.options.getInteger(QUEUE_POSITION_OPTION_NAME, true),
+      upcomingCount,
+    );
+    const song = queueService.removeUpcomingAt(guildId, position);
+
+    if (!song) {
+      throw new SessionError(ERROR_CODES.INVALID_QUEUE_POSITION, INVALID_QUEUE_POSITION_RESPONSE);
+    }
+
+    return { ok: true, code: RESULT_CODES.QUEUE_REMOVED, song };
+  });
+}
+
+export function clear(interaction) {
+  return guard(() => {
+    getPlayer(interaction);
+
+    const count = queueService.clearUpcoming(interaction.guildId);
+
+    return { ok: true, code: RESULT_CODES.QUEUE_CLEARED, count };
+  });
+}
+
+export function shuffle(interaction) {
+  return guard(() => {
+    getPlayer(interaction);
+
+    const { guildId } = interaction;
+    const count = validateUpcomingCount(queueService.getUpcomingCount(guildId), MIN_SHUFFLE_TRACKS);
+
+    queueService.shuffleUpcoming(guildId);
+
+    return { ok: true, code: RESULT_CODES.QUEUE_SHUFFLED, count };
+  });
+}
+
+export function loop(interaction) {
+  return guard(() => {
+    const mode = validateLoopMode(interaction.options.getString(LOOP_MODE_OPTION_NAME, true));
+    const player = getPlayer(interaction);
+
+    player.setLoopMode(mode);
+
+    return { ok: true, code: RESULT_CODES.LOOP_SET, mode };
+  });
+}
+
+export function volume(interaction) {
+  return guard(() => {
+    const level = validateVolumeLevel(
+      interaction.options.getInteger(VOLUME_LEVEL_OPTION_NAME, true),
+    );
+    const player = getPlayer(interaction);
+    const currentVolume = player.setVolume(level);
+
+    return { ok: true, code: RESULT_CODES.VOLUME_SET, volume: currentVolume };
+  });
+}
+
+export function join(interaction) {
+  return withGuildLock(interaction.guildId, () =>
+    guard(async () => {
+      const channel = validateVoiceChannel(interaction);
+
+      validateBotPermissions(channel);
+
+      const { guildId } = interaction;
+      const player = getGuild(guildId)?.getPlayer();
+
+      if (player) {
+        const botChannelId = getVoiceChannelId(guildId);
+
+        if (botChannelId) {
+          validateVoiceState(interaction, botChannelId);
+
+          return { ok: true, code: RESULT_CODES.ALREADY_CONNECTED, channel: channel.name };
+        }
+
+        disconnect(guildId);
+      }
+
+      const created = await createSession(interaction, channel);
+
+      created.startIdleTimer();
+
+      return { ok: true, code: RESULT_CODES.JOINED, channel: channel.name };
+    }),
+  );
+}
+
+export function leave(interaction) {
+  return withGuildLock(interaction.guildId, () =>
+    guard(() => {
+      getPlayer(interaction);
+
+      const disconnected = disconnect(interaction.guildId);
+
+      return { ok: true, code: RESULT_CODES.LEFT, disconnected };
+    }),
+  );
 }
 
 export function disconnect(guildId) {
