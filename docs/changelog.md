@@ -293,6 +293,27 @@ Implementação concreta
 - Adicionado ao wrapper de streaming do `yt-dlp` limite de `stderr`, timeout até o primeiro chunk, verificação do código de saída e encerramento do processo quando o consumidor fecha o stream.
 - Validado o fluxo ponta a ponta com `https://www.youtube.com/watch?v=uaEEMeuujTs`, confirmando chunks `ogg/opus` no `PassThrough` sem `403 Forbidden`.
 
+### Fixed — Player Subscription and Stop
+
+- Armazenada a `PlayerSubscription` retornada por `connection.subscribe(player)` no Player da guild.
+- Corrigido `/stop` para chamar `subscription.unsubscribe()` em vez do inexistente `connection.unsubscribe()`.
+- Tornada a limpeza do Player atômica com `try/finally`, parada forçada do áudio, destruição do stream atual, limpeza da fila e reset de estado mesmo com falha na camada de voz.
+- Garantido que o `music-service.stop()` sempre encerre a sessão da guild, mesmo quando a parada do Player falhar.
+- Adicionado o código `PLAYBACK_FAILED` como fallback para erros internos de reprodução sem código conhecido, evitando respostas incorretas de `SOURCE_FAILED`.
+- Validado o fluxo `/play` → `PLAYING` → `/stop` → novo `/play`, com a segunda música iniciando normalmente.
+
+### Fixed — Stability and Concurrency
+
+- Serializadas as operações de `/play` por guild em `src/services/music-service.js`, impedindo a criação concorrente de Players e a sobreposição de reproduções.
+- Centralizado o avanço da fila em `src/audio/player.js` com tokens de geração, cancelamento de resoluções obsoletas e descarte seguro do stream quando a faixa é interrompida.
+- Garantida a destruição do `AudioResource` e o encerramento em cascata dos processos `ffmpeg` e `yt-dlp` em falhas, `skip` e `stop`.
+- Adicionado avanço automático para a próxima faixa em falhas consecutivas, com limite de tentativas antes da limpeza da fila.
+- Cancelado o `Idle Timer` no início de `/play` e `/resume` e rearmado quando a operação falha antes de iniciar a reprodução.
+- Impedido o acúmulo de listeners de conexão de voz e adicionada limpeza da sessão no estado `Destroyed`.
+- Tratado o deslocamento e a remoção do bot do canal de voz por moderadores, atualizando o canal armazenado ou encerrando a sessão.
+- Adicionado tratamento de erros do `client`, de rejeições não tratadas e de exceções não capturadas em `src/app.js` e `src/client/discord-client.js`.
+- Adicionado listener de erro no `stdout` do FFmpeg e propagação de falhas do stream de entrada.
+
 ---
 
 ## [0.1.0] - Em desenvolvimento
