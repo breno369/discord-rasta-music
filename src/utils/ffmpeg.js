@@ -73,16 +73,14 @@ export function createFfmpegStream(audioInput, volumeScalar) {
     );
   }
 
+  child.stdout.on('error', (error) => {
+    fail(error);
+  });
   child.stdout.pipe(output, { end: false });
 
   if (isPiped) {
     audioInput.on('error', (error) => {
-      if (destroyed) {
-        return;
-      }
-
-      destroyed = true;
-      output.destroy(error);
+      fail(error);
     });
 
     child.stdin.on('error', (error) => {
