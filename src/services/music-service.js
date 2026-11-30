@@ -8,6 +8,7 @@ import {
   NO_BOT_PERMISSIONS_RESPONSE,
   NO_CURRENT_SONG_RESPONSE,
   NO_VOICE_CHANNEL_RESPONSE,
+  PLAYBACK_FAILED_RESPONSE,
   PLAY_QUERY_OPTION_NAME,
   QUEUE_EMPTY_RESPONSE,
   SOURCE_FAILED_RESPONSE,
@@ -55,7 +56,27 @@ const RESPONSE_MESSAGES = Object.freeze({
   [ERROR_CODES.SOURCE_FAILED]: SOURCE_FAILED_RESPONSE,
   [ERROR_CODES.DOWNLOAD_FAILED]: DOWNLOAD_FAILED_RESPONSE,
   [ERROR_CODES.VOICE_FAILED]: VOICE_FAILED_RESPONSE,
+  [ERROR_CODES.PLAYBACK_FAILED]: PLAYBACK_FAILED_RESPONSE,
 });
+
+const playLocks = new Map();
+
+function withGuildLock(guildId, operation) {
+  const previous = playLocks.get(guildId) ?? Promise.resolve();
+  const result = previous.then(operation, operation);
+  const settled = result.then(
+    () => undefined,
+    () => undefined,
+  );
+
+  playLocks.set(guildId, settled);
+
+  return result.finally(() => {
+    if (playLocks.get(guildId) === settled) {
+      playLocks.delete(guildId);
+    }
+  });
+}
 
 class SessionError extends Error {
   constructor(code, message, cause) {
@@ -81,7 +102,7 @@ function getFailureDetail(error, code) {
 function toFailure(error) {
   const code = Object.hasOwn(RESPONSE_MESSAGES, error.code)
     ? error.code
-    : ERROR_CODES.SOURCE_FAILED;
+    : ERROR_CODES.PLAYBACK_FAILED;
   const detail = getFailureDetail(error, code);
 
   logger.error({ err: error, code, cause: error?.cause?.message ?? null }, SERVICE_FAILED_ERROR);
@@ -155,40 +176,61 @@ function getPlayer(interaction, { validateVoice = true } = {}) {
 }
 
 export function play(interaction) {
-  return guard(async () => {
-    const query = validateQuery(interaction.options.getString(PLAY_QUERY_OPTION_NAME));
-    const input = validatePlayInput(query);
-    const channel = validateVoiceChannel(interaction);
-    validateBotPermissions(channel);
+  return withGuildLock(interaction.guildId, () =>
+    guard(async () => {
+      const query = validateQuery(interaction.options.getString(PLAY_QUERY_OPTION_NAME));
+      const input = validatePlayInput(query);
+      const channel = validateVoiceChannel(interaction);
+      validateBotPermissions(channel);
 
-    const { guildId } = interaction;
-    let player = getGuild(guildId)?.getPlayer();
+      const { guildId } = interaction;
+      let player = getGuild(guildId)?.getPlayer();
 
-    if (player) {
-      validateVoiceState(interaction, getVoiceChannelId(guildId));
-    } else {
-      player = await createSession(interaction, channel);
-    }
+      if (player) {
+        validateVoiceState(interaction, getVoiceChannelId(guildId));
+      } else {
+        player = await createSession(interaction, channel);
+      }
 
-    const song = await resolveSong(input, interaction.user.id);
+      player.cancelIdleTimer();
 
-    queueService.addSong(guildId, song);
-    queueService.promoteCurrent(guildId);
+      try {
+        const song = await resolveSong(input, interaction.user.id);
 
-    if (player.isPlaying()) {
-      return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
-    }
+        queueService.addSong(guildId, song);
+        queueService.promoteCurrent(guildId);
 
-    try {
-      const { song: currentSong, audioInput } = await resolveStream(song);
-      await player.play(currentSong, audioInput);
-    } catch (error) {
-      queueService.discardCurrent(guildId);
-      throw error;
-    }
+        if (player.isBusy()) {
+          return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+        }
 
-    return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
-  });
+        const currentSong = player.getCurrentSong();
+
+        if (!currentSong) {
+          return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+        }
+
+        let audioInput = null;
+
+        try {
+          ({ audioInput } = await resolveStream(currentSong));
+        } catch (error) {
+          player.skip();
+          throw error;
+        }
+
+        await player.play(currentSong, audioInput);
+
+        return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+      } catch (error) {
+        if (player.getState() === PLAYER_STATES.IDLE && !player.isBusy()) {
+          player.skip();
+        }
+
+        throw error;
+      }
+    }),
+  );
 }
 
 export function pause(interaction) {
@@ -213,6 +255,7 @@ export function resume(interaction) {
       throw new SessionError(ERROR_CODES.INVALID_PLAYER_STATE, INVALID_STATE_RESPONSE);
     }
 
+    player.cancelIdleTimer();
     player.resume();
 
     return { ok: true, code: RESULT_CODES.RESUMED };
@@ -237,8 +280,13 @@ export function stop(interaction) {
   return guard(() => {
     const player = getPlayer(interaction);
 
-    player.stop();
-    disconnect(interaction.guildId);
+    try {
+      player.stop();
+    } catch (error) {
+      throw new SessionError(ERROR_CODES.PLAYBACK_FAILED, PLAYBACK_ERROR, error);
+    } finally {
+      disconnect(interaction.guildId);
+    }
 
     return { ok: true, code: RESULT_CODES.STOPPED };
   });

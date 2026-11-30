@@ -38,6 +38,7 @@ export const NO_ACTIVE_PLAYER_RESPONSE = 'Não há uma sessão de música ativa 
 export const NO_CURRENT_SONG_RESPONSE = 'Não há música tocando no momento.';
 export const SOURCE_FAILED_RESPONSE = 'Não foi possível encontrar essa música.';
 export const DOWNLOAD_FAILED_RESPONSE = 'Não foi possível obter o áudio dessa música.';
+export const PLAYBACK_FAILED_RESPONSE = 'Não foi possível concluir a operação de reprodução.';
 export const INVALID_STATE_RESPONSE = 'O player não está no estado necessário para esta ação.';
 
 export const PLAY_ADDED_TEMPLATE = 'Adicionada à fila: **{title}**.';
