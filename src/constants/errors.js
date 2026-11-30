@@ -6,6 +6,9 @@ export const MISSING_CLIENT_ID_WARNING =
 
 export const LOGIN_FAILED_ERROR = 'Failed to log in to Discord.';
 export const BOOT_FAILED_ERROR = 'Application startup failed.';
+export const CLIENT_ERROR = 'The Discord client emitted an error.';
+export const UNHANDLED_REJECTION_ERROR = 'Unhandled promise rejection.';
+export const UNCAUGHT_EXCEPTION_ERROR = 'Uncaught exception.';
 
 export const EVENT_LOAD_FAILED_ERROR = 'Failed to load a Discord event.';
 export const EVENT_HANDLER_FAILED_ERROR = 'Failed to handle a Discord event.';

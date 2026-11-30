@@ -1,10 +1,10 @@
 import { Client, GatewayIntentBits, Partials } from 'discord.js';
 
-import { LOGIN_FAILED_ERROR } from '../constants/errors.js';
+import { CLIENT_ERROR, LOGIN_FAILED_ERROR } from '../constants/errors.js';
 import { logger } from '../utils/logger.js';
 
 export function createClient() {
-  return new Client({
+  const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildVoiceStates,
@@ -12,6 +12,12 @@ export function createClient() {
     ],
     partials: [Partials.Channel],
   });
+
+  client.on('error', (error) => {
+    logger.error({ err: error }, CLIENT_ERROR);
+  });
+
+  return client;
 }
 
 export async function login(client, token) {
