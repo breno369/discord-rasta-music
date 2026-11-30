@@ -5,11 +5,9 @@ export function subscribe(connection, audioPlayer) {
     throw new Error(VOICE_CONNECTION_ERROR);
   }
 
-  connection.subscribe(audioPlayer);
+  return connection.subscribe(audioPlayer) ?? null;
 }
 
-export function unsubscribe(connection) {
-  if (connection) {
-    connection.unsubscribe();
-  }
+export function unsubscribe(subscription) {
+  subscription?.unsubscribe();
 }

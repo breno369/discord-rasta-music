@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+
 import { AudioPlayerStatus, createAudioPlayer } from '@discordjs/voice';
 
 import {
@@ -12,6 +14,7 @@ import {
   DEFAULT_VOLUME,
   IDLE_TIMEOUT_MS,
   LOOP_MODES,
+  PLAYBACK_MAX_CONSECUTIVE_FAILURES,
   PLAYBACK_START_TIMEOUT_MS,
   PLAYER_STATES,
 } from '../constants/settings.js';
@@ -22,6 +25,12 @@ import { createAudioStreamResource } from './dispatcher.js';
 import { createQueue } from './queue.js';
 import { clampVolume } from './volume.js';
 
+function destroyAudioInput(audioInput) {
+  if (audioInput instanceof Readable) {
+    audioInput.destroy();
+  }
+}
+
 export class Player {
   #guildId;
   #resolveStream;
@@ -31,9 +40,14 @@ export class Player {
   #state;
   #volume;
   #resource;
+  #subscription;
   #idleTimer;
   #ignoreIdle;
   #shuffle;
+  #generation;
+  #playToken;
+  #advancing;
+  #advanceRequested;
 
   constructor({ guildId, resolveStream, onExpire }) {
     this.#guildId = guildId;
@@ -44,9 +58,14 @@ export class Player {
     this.#state = PLAYER_STATES.IDLE;
     this.#volume = DEFAULT_VOLUME;
     this.#resource = null;
+    this.#subscription = null;
     this.#idleTimer = null;
     this.#ignoreIdle = false;
     this.#shuffle = false;
+    this.#generation = 0;
+    this.#playToken = 0;
+    this.#advancing = null;
+    this.#advanceRequested = false;
 
     this.#audioPlayer.on('stateChange', (_previous, current) => {
       if (current.status === AudioPlayerStatus.Idle) {
@@ -67,6 +86,12 @@ export class Player {
       throw new Error(STREAM_RESOLUTION_ERROR);
     }
 
+    if (this.#queue.getCurrent() !== song) {
+      destroyAudioInput(audioInput);
+      return false;
+    }
+
+    const playToken = ++this.#playToken;
     this.#clearIdleTimer();
     this.#setState(PLAYER_STATES.BUFFERING);
 
@@ -77,17 +102,48 @@ export class Player {
       throw new Error(VOICE_CONNECTION_ERROR);
     }
 
-    const playing = this.#waitForPlaying();
+    let resource = null;
 
     try {
-      this.#resource = createAudioStreamResource(audioInput, this.#volume);
-      subscribe(connection, this.#audioPlayer);
-      this.#audioPlayer.play(this.#resource);
+      resource = createAudioStreamResource(audioInput, this.#volume);
+
+      const subscription = subscribe(connection, this.#audioPlayer);
+
+      if (!subscription) {
+        throw new Error(VOICE_CONNECTION_ERROR);
+      }
+
+      this.#resource = resource;
+      this.#subscription = subscription;
+
+      const playing = this.#waitForPlaying();
+      this.#audioPlayer.play(resource);
       await playing;
+
+      if (playToken !== this.#playToken) {
+        this.#destroyResource(resource);
+        return false;
+      }
+
+      if (this.#audioPlayer.state.status !== AudioPlayerStatus.Playing) {
+        this.#destroyResource(resource);
+        this.#setState(PLAYER_STATES.IDLE);
+        throw new Error(PLAYBACK_START_FAILED_ERROR);
+      }
+
       this.#setState(PLAYER_STATES.PLAYING);
+
+      return true;
     } catch (error) {
-      this.#resource = null;
+      this.#destroyResource(resource);
+
+      if (playToken !== this.#playToken) {
+        return false;
+      }
+
+      this.#audioPlayer.stop(true);
       this.#setState(PLAYER_STATES.IDLE);
+      void this.#beginAdvance();
       throw error;
     }
   }
@@ -100,35 +156,62 @@ export class Player {
 
   resume() {
     this.#assertStates([PLAYER_STATES.PAUSED]);
+    this.#clearIdleTimer();
     this.#audioPlayer.unpause();
     this.#setState(PLAYER_STATES.PLAYING);
   }
 
   skip() {
-    this.#assertStates([PLAYER_STATES.PLAYING, PLAYER_STATES.BUFFERING, PLAYER_STATES.PAUSED]);
-    this.#audioPlayer.stop();
+    this.#assertStates([
+      PLAYER_STATES.PLAYING,
+      PLAYER_STATES.BUFFERING,
+      PLAYER_STATES.PAUSED,
+      PLAYER_STATES.IDLE,
+    ]);
+
+    const wasActive = this.#audioPlayer.state.status !== AudioPlayerStatus.Idle;
+    const advanceInProgress = this.#advancing !== null;
+
+    this.#generation += 1;
+    this.#playToken += 1;
+    this.#audioPlayer.stop(true);
     this.#setState(PLAYER_STATES.IDLE);
+    void this.#beginAdvance({ restart: !wasActive || advanceInProgress });
   }
 
   stop() {
+    this.#generation += 1;
+    this.#playToken += 1;
+    this.#advanceRequested = false;
     this.#ignoreIdle = this.#audioPlayer.state.status !== AudioPlayerStatus.Idle;
-    this.#audioPlayer.stop();
-    this.#clearIdleTimer();
-    this.#queue.clear();
-    unsubscribe(getConnection(this.#guildId));
-    this.#resource = null;
-    this.#setState(PLAYER_STATES.STOPPED);
+
+    try {
+      this.#audioPlayer.stop(true);
+    } finally {
+      try {
+        this.#resetPlayback();
+      } finally {
+        this.#setState(PLAYER_STATES.STOPPED);
+      }
+    }
   }
 
   destroy() {
-    this.#ignoreIdle = this.#audioPlayer.state.status !== AudioPlayerStatus.Idle;
+    try {
+      this.stop();
+    } finally {
+      try {
+        this.#audioPlayer.removeAllListeners();
+        this.#queue.clear();
+        this.#resource = null;
+      } finally {
+        this.#setState(PLAYER_STATES.DESTROYED);
+      }
+    }
+  }
+
+  cancelIdleTimer() {
     this.#clearIdleTimer();
-    this.#audioPlayer.stop();
-    unsubscribe(getConnection(this.#guildId));
-    this.#audioPlayer.removeAllListeners();
-    this.#queue.clear();
-    this.#resource = null;
-    this.#setState(PLAYER_STATES.DESTROYED);
   }
 
   setVolume(volume) {
@@ -163,6 +246,10 @@ export class Player {
     return this.#state === PLAYER_STATES.PLAYING || this.#state === PLAYER_STATES.BUFFERING;
   }
 
+  isBusy() {
+    return this.#advancing !== null || this.isPlaying();
+  }
+
   #assertStates(states) {
     if (!states.includes(this.#state)) {
       throw new Error(INVALID_PLAYER_STATE_ERROR);
@@ -173,6 +260,10 @@ export class Player {
     const previous = this.#state;
     this.#state = state;
     logger.debug({ guildId: this.#guildId, previous, current: state }, 'Player state changed.');
+  }
+
+  #isActive() {
+    return this.#state !== PLAYER_STATES.STOPPED && this.#state !== PLAYER_STATES.DESTROYED;
   }
 
   #waitForPlaying() {
@@ -187,7 +278,10 @@ export class Player {
         reject(new Error(PLAYBACK_START_FAILED_ERROR));
       }, PLAYBACK_START_TIMEOUT_MS);
       const onChange = (_previous, current) => {
-        if (current.status === AudioPlayerStatus.Playing) {
+        if (
+          current.status === AudioPlayerStatus.Playing ||
+          current.status === AudioPlayerStatus.Idle
+        ) {
           cleanup();
           resolve();
         }
@@ -214,28 +308,86 @@ export class Player {
 
     this.#resource = null;
     this.#setState(PLAYER_STATES.IDLE);
-    void this.#advance().catch((error) => {
-      logger.error({ err: error, guildId: this.#guildId }, PLAYBACK_START_FAILED_ERROR);
-      this.#queue.clear();
-      this.#startIdleTimer();
-    });
+    void this.#beginAdvance();
   }
 
-  async #advance() {
-    const next = this.#selectNextSong();
+  #beginAdvance({ restart = false } = {}) {
+    if (this.#advancing) {
+      if (restart) {
+        this.#advanceRequested = true;
+      }
 
-    if (!next) {
+      return this.#advancing;
+    }
+
+    this.#advanceRequested = false;
+    this.#advancing = this.#runAdvance()
+      .catch((error) => {
+        logger.error({ err: error, guildId: this.#guildId }, PLAYBACK_START_FAILED_ERROR);
+      })
+      .finally(() => {
+        this.#advancing = null;
+
+        if (this.#advanceRequested && this.#isActive()) {
+          this.#advanceRequested = false;
+          void this.#beginAdvance();
+        }
+      });
+
+    return this.#advancing;
+  }
+
+  async #runAdvance() {
+    if (!this.#isActive()) {
+      return;
+    }
+
+    if (!getConnection(this.#guildId)) {
+      logger.warn({ guildId: this.#guildId }, VOICE_CONNECTION_ERROR);
+      this.#queue.clear();
       this.#startIdleTimer();
       return;
     }
 
-    const { song, audioInput } = await this.#resolveStream(next);
+    let failures = 0;
 
-    if (this.#state === PLAYER_STATES.DESTROYED || this.#state === PLAYER_STATES.STOPPED) {
-      return;
+    while (this.#isActive() && failures < PLAYBACK_MAX_CONSECUTIVE_FAILURES) {
+      const generation = this.#generation;
+      const next = this.#selectNextSong();
+
+      if (!next) {
+        this.#startIdleTimer();
+        return;
+      }
+
+      let resolved = null;
+
+      try {
+        resolved = await this.#resolveStream(next);
+
+        if (generation !== this.#generation || !this.#isActive()) {
+          destroyAudioInput(resolved.audioInput);
+          return;
+        }
+
+        await this.play(resolved.song, resolved.audioInput);
+        return;
+      } catch (error) {
+        if (generation !== this.#generation) {
+          destroyAudioInput(resolved?.audioInput);
+          return;
+        }
+
+        failures += 1;
+        logger.error({ err: error, guildId: this.#guildId }, PLAYBACK_START_FAILED_ERROR);
+      }
     }
 
-    await this.play(song, audioInput);
+    if (this.#isActive()) {
+      logger.warn({ guildId: this.#guildId }, PLAYBACK_START_FAILED_ERROR);
+      this.#queue.clear();
+      this.#startIdleTimer();
+    }
   }
 
   #selectNextSong() {
@@ -262,13 +414,18 @@ export class Player {
 
   #startIdleTimer() {
     this.#clearIdleTimer();
+
+    if (!this.#isActive()) {
+      return;
+    }
+
     this.#idleTimer = setTimeout(() => {
       void this.#handleExpiration();
     }, IDLE_TIMEOUT_MS);
   }
 
   async #handleExpiration() {
-    if (!this.#queue.isEmpty()) {
+    if (!this.#isActive() || !this.#queue.isEmpty()) {
       return;
     }
 
@@ -281,5 +438,31 @@ export class Player {
       clearTimeout(this.#idleTimer);
       this.#idleTimer = null;
     }
+  }
+
+  #resetPlayback() {
+    this.#clearIdleTimer();
+    this.#queue.clear();
+    this.#destroyResource(this.#resource);
+    this.#removeSubscription();
+  }
+
+  #destroyResource(resource) {
+    if (!resource) {
+      return;
+    }
+
+    if (this.#resource === resource) {
+      this.#resource = null;
+    }
+
+    resource.playStream?.destroy();
+  }
+
+  #removeSubscription() {
+    const subscription = this.#subscription;
+
+    this.#subscription = null;
+    unsubscribe(subscription);
   }
 }
