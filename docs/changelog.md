@@ -244,6 +244,17 @@ Implementação concreta
 - Adicionado o evento `voiceStateUpdate` para encerrar sessões quando o canal de voz ficar vazio.
 - Centralizada a formatação das respostas de música em `src/commands/music/response.js`.
 
+### Added — Queue and Playback Controls
+
+- Adicionados os comandos `/remove`, `/clear` e `/shuffle` para gerenciamento das próximas músicas da fila.
+- Adicionados os comandos `/loop`, `/volume`, `/join` e `/leave` para controle de reprodução e voz.
+- Implementada a remoção por posição 1-based em `src/services/queue-service.js` com validação de intervalo em `src/validators/command.js`.
+- Implementada a limpeza exclusiva das próximas músicas em `src/models/queue.js`, preservando a faixa atual.
+- Adicionados os modos de repetição `OFF`, `SONG` e `QUEUE` ao Player e à Queue.
+- Implementado o controle de volume em tempo real com `inlineVolume` e `resource.volume.setVolumeLogarithmic`, mantendo o valor na sessão.
+- Adicionada a criação de sessão sem reprodução via `/join` e o encerramento completo da sessão via `/leave`.
+- Padronizadas as respostas de sucesso e erro dos novos comandos em `src/commands/music/response.js`.
+
 ### Changed — Configuration and Command Loading
 
 - Adicionadas as variáveis opcionais `YT_DLP_PATH` e `FFMPEG_PATH` à configuração.
