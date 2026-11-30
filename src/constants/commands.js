@@ -1,3 +1,5 @@
+import { LOOP_MODES } from './settings.js';
+
 export const PING_COMMAND_NAME = 'ping';
 export const PING_COMMAND_DESCRIPTION = 'Verifica se o bot está respondendo.';
 export const PING_RESPONSE = 'Pong! O bot está online e respondendo.';
@@ -22,6 +24,44 @@ export const STOP_COMMAND_DESCRIPTION = 'Encerra a reprodução e limpa a fila.'
 export const QUEUE_COMMAND_NAME = 'queue';
 export const QUEUE_COMMAND_DESCRIPTION = 'Mostra a fila de reprodução.';
 
+export const QUEUE_REMOVE_COMMAND_NAME = 'remove';
+export const QUEUE_REMOVE_COMMAND_DESCRIPTION = 'Remove uma música das próximas da fila.';
+export const QUEUE_POSITION_OPTION_NAME = 'position';
+export const QUEUE_POSITION_OPTION_DESCRIPTION =
+  'Posição da música na lista de próximas (começando em 1).';
+
+export const QUEUE_CLEAR_COMMAND_NAME = 'clear';
+export const QUEUE_CLEAR_COMMAND_DESCRIPTION = 'Limpa as próximas músicas da fila.';
+
+export const QUEUE_SHUFFLE_COMMAND_NAME = 'shuffle';
+export const QUEUE_SHUFFLE_COMMAND_DESCRIPTION = 'Embaralha as próximas músicas da fila.';
+
+export const LOOP_COMMAND_NAME = 'loop';
+export const LOOP_COMMAND_DESCRIPTION = 'Define o modo de repetição.';
+export const LOOP_MODE_OPTION_NAME = 'mode';
+export const LOOP_MODE_OPTION_DESCRIPTION = 'Modo de repetição da fila.';
+export const LOOP_MODE_CHOICES = Object.freeze([
+  { name: 'Desativado', value: LOOP_MODES.OFF },
+  { name: 'Música atual', value: LOOP_MODES.SONG },
+  { name: 'Fila inteira', value: LOOP_MODES.QUEUE },
+]);
+export const LOOP_MODE_LABELS = Object.freeze({
+  [LOOP_MODES.OFF]: 'Desativado',
+  [LOOP_MODES.SONG]: 'Música atual',
+  [LOOP_MODES.QUEUE]: 'Fila inteira',
+});
+
+export const VOLUME_COMMAND_NAME = 'volume';
+export const VOLUME_COMMAND_DESCRIPTION = 'Ajusta o volume da reprodução.';
+export const VOLUME_LEVEL_OPTION_NAME = 'level';
+export const VOLUME_LEVEL_OPTION_DESCRIPTION = 'Nível de volume desejado.';
+
+export const JOIN_COMMAND_NAME = 'join';
+export const JOIN_COMMAND_DESCRIPTION = 'Conecta o bot ao seu canal de voz.';
+
+export const LEAVE_COMMAND_NAME = 'leave';
+export const LEAVE_COMMAND_DESCRIPTION = 'Desconecta o bot e encerra a sessão de música.';
+
 export const UNKNOWN_COMMAND_RESPONSE = 'Comando não encontrado.';
 export const COMMAND_FAILURE_RESPONSE = 'Não foi possível processar este comando.';
 export const FAILURE_DETAIL_TEMPLATE = '{message}\nDetalhe: {detail}';
@@ -40,12 +80,26 @@ export const SOURCE_FAILED_RESPONSE = 'Não foi possível encontrar essa música
 export const DOWNLOAD_FAILED_RESPONSE = 'Não foi possível obter o áudio dessa música.';
 export const PLAYBACK_FAILED_RESPONSE = 'Não foi possível concluir a operação de reprodução.';
 export const INVALID_STATE_RESPONSE = 'O player não está no estado necessário para esta ação.';
+export const INVALID_QUEUE_POSITION_RESPONSE =
+  'A posição informada não existe na lista de próximas músicas.';
+export const INSUFFICIENT_UPCOMING_RESPONSE =
+  'Não há músicas suficientes nas próximas da fila para esta operação.';
+export const INVALID_LOOP_MODE_RESPONSE = 'O modo de repetição informado é inválido.';
+export const INVALID_VOLUME_RESPONSE = 'O volume informado está fora do intervalo permitido.';
 
 export const PLAY_ADDED_TEMPLATE = 'Adicionada à fila: **{title}**.';
 export const PAUSED_RESPONSE = 'Reprodução pausada.';
 export const RESUMED_RESPONSE = 'Reprodução retomada.';
 export const SKIPPED_RESPONSE = 'Música pulada.';
 export const STOPPED_RESPONSE = 'Reprodução encerrada e fila limpa.';
+export const QUEUE_REMOVED_TEMPLATE = 'Removida da fila: **{title}**.';
+export const QUEUE_CLEARED_TEMPLATE = '{count} música(s) removida(s) das próximas da fila.';
+export const QUEUE_SHUFFLED_TEMPLATE = 'Próximas músicas embaralhadas ({count} faixas).';
+export const LOOP_SET_TEMPLATE = 'Modo de repetição definido como **{mode}**.';
+export const VOLUME_SET_TEMPLATE = 'Volume definido para **{volume}%**.';
+export const JOINED_TEMPLATE = 'Conectado ao canal de voz **{channel}**.';
+export const LEFT_RESPONSE = 'Desconectado do canal de voz e sessão encerrada.';
+export const ALREADY_CONNECTED_RESPONSE = 'O bot já está conectado a este canal de voz.';
 
 export const QUEUE_EMPTY_RESPONSE = 'A fila está vazia.';
 export const QUEUE_EMBED_TITLE = 'Fila de reprodução';

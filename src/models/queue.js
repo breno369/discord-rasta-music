@@ -30,6 +30,14 @@ export class Queue {
     this.#history.length = 0;
   }
 
+  clearUpcoming() {
+    const removed = this.#upcoming.length;
+
+    this.#upcoming.length = 0;
+
+    return removed;
+  }
+
   next() {
     if (this.#current !== null) {
       this.#history.push(this.#current);

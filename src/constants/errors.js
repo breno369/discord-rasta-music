@@ -42,4 +42,9 @@ export const VOICE_RECONNECT_FAILED_ERROR = 'Failed to reconnect to the voice ch
 export const VOICE_STATE_CHANGE_FAILED_ERROR = 'Failed to handle a voice state change.';
 export const NO_ACTIVE_SESSION_ERROR = 'There is no music session for this guild.';
 export const INVALID_PLAYER_STATE_ERROR = 'The player is not in the expected state.';
+export const INVALID_QUEUE_POSITION_ERROR = 'The queue position is outside the valid range.';
+export const INSUFFICIENT_UPCOMING_ERROR =
+  'There are not enough upcoming songs for this operation.';
+export const INVALID_LOOP_MODE_ERROR = 'The loop mode is not supported.';
+export const INVALID_VOLUME_ERROR = 'The volume level is outside the allowed range.';
 export const QUEUE_EMPTY_ERROR = 'The queue has no songs.';

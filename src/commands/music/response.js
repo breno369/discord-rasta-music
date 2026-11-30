@@ -1,19 +1,28 @@
 import { EmbedBuilder, MessageFlags } from 'discord.js';
 
 import {
+  ALREADY_CONNECTED_RESPONSE,
   COMMAND_FAILURE_RESPONSE,
   FAILURE_DETAIL_TEMPLATE,
+  JOINED_TEMPLATE,
+  LEFT_RESPONSE,
+  LOOP_MODE_LABELS,
+  LOOP_SET_TEMPLATE,
   PAUSED_RESPONSE,
   PLAY_ADDED_TEMPLATE,
+  QUEUE_CLEARED_TEMPLATE,
   QUEUE_CURRENT_TEMPLATE,
   QUEUE_EMBED_TITLE,
   QUEUE_EMPTY_RESPONSE,
   QUEUE_FOOTER_TEMPLATE,
   QUEUE_ITEM_TEMPLATE,
+  QUEUE_REMOVED_TEMPLATE,
+  QUEUE_SHUFFLED_TEMPLATE,
   QUEUE_UPCOMING_HEADER,
   RESUMED_RESPONSE,
   SKIPPED_RESPONSE,
   STOPPED_RESPONSE,
+  VOLUME_SET_TEMPLATE,
 } from '../../constants/commands.js';
 import { FAILURE_DETAIL_MAX_LENGTH, RESULT_CODES } from '../../constants/settings.js';
 import { formatTemplate, truncateText } from '../../utils/format.js';
@@ -75,6 +84,42 @@ function buildFailureContent(result) {
   });
 }
 
+const STATIC_MESSAGES = Object.freeze({
+  [RESULT_CODES.PAUSED]: PAUSED_RESPONSE,
+  [RESULT_CODES.RESUMED]: RESUMED_RESPONSE,
+  [RESULT_CODES.SKIPPED]: SKIPPED_RESPONSE,
+  [RESULT_CODES.STOPPED]: STOPPED_RESPONSE,
+  [RESULT_CODES.LEFT]: LEFT_RESPONSE,
+  [RESULT_CODES.ALREADY_CONNECTED]: ALREADY_CONNECTED_RESPONSE,
+});
+
+function buildDynamicContent(result) {
+  switch (result.code) {
+    case RESULT_CODES.PLAY_ADDED:
+      return result.song?.title
+        ? formatTemplate(PLAY_ADDED_TEMPLATE, { title: truncateText(result.song.title) })
+        : null;
+    case RESULT_CODES.QUEUE_REMOVED:
+      return result.song?.title
+        ? formatTemplate(QUEUE_REMOVED_TEMPLATE, { title: truncateText(result.song.title) })
+        : null;
+    case RESULT_CODES.QUEUE_CLEARED:
+      return formatTemplate(QUEUE_CLEARED_TEMPLATE, { count: result.count ?? 0 });
+    case RESULT_CODES.QUEUE_SHUFFLED:
+      return formatTemplate(QUEUE_SHUFFLED_TEMPLATE, { count: result.count ?? 0 });
+    case RESULT_CODES.LOOP_SET:
+      return formatTemplate(LOOP_SET_TEMPLATE, {
+        mode: LOOP_MODE_LABELS[result.mode] ?? result.mode,
+      });
+    case RESULT_CODES.VOLUME_SET:
+      return formatTemplate(VOLUME_SET_TEMPLATE, { volume: result.volume ?? 0 });
+    case RESULT_CODES.JOINED:
+      return formatTemplate(JOINED_TEMPLATE, { channel: result.channel });
+    default:
+      return null;
+  }
+}
+
 export function buildReply(result) {
   if (!result.ok) {
     return {
@@ -83,23 +128,11 @@ export function buildReply(result) {
     };
   }
 
-  const messages = Object.freeze({
-    [RESULT_CODES.PAUSED]: PAUSED_RESPONSE,
-    [RESULT_CODES.RESUMED]: RESUMED_RESPONSE,
-    [RESULT_CODES.SKIPPED]: SKIPPED_RESPONSE,
-    [RESULT_CODES.STOPPED]: STOPPED_RESPONSE,
-  });
-  let content = messages[result.code];
-
-  if (result.code === RESULT_CODES.PLAY_ADDED && result.song?.title) {
-    content = formatTemplate(PLAY_ADDED_TEMPLATE, {
-      title: truncateText(result.song.title),
-    });
-  }
-
   if (result.code === RESULT_CODES.QUEUE && result.queue) {
     return { embeds: [buildQueueEmbed(result.queue)] };
   }
+
+  const content = buildDynamicContent(result) ?? STATIC_MESSAGES[result.code];
 
   return {
     content: normalizeContent(content),

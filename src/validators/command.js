@@ -1,5 +1,17 @@
-import { INVALID_QUERY_ERROR } from '../constants/errors.js';
-import { ERROR_CODES } from '../constants/settings.js';
+import {
+  INVALID_LOOP_MODE_ERROR,
+  INVALID_QUERY_ERROR,
+  INVALID_QUEUE_POSITION_ERROR,
+  INVALID_VOLUME_ERROR,
+  INSUFFICIENT_UPCOMING_ERROR,
+} from '../constants/errors.js';
+import {
+  ERROR_CODES,
+  LOOP_MODES,
+  MAX_VOLUME,
+  MIN_QUEUE_POSITION,
+  MIN_VOLUME,
+} from '../constants/settings.js';
 
 export class ValidationError extends Error {
   constructor(code, message) {
@@ -16,4 +28,36 @@ export function validateQuery(query) {
   }
 
   return query.trim();
+}
+
+export function validateQueuePosition(position, upcomingCount) {
+  if (!Number.isInteger(position) || position < MIN_QUEUE_POSITION || position > upcomingCount) {
+    throw new ValidationError(ERROR_CODES.INVALID_QUEUE_POSITION, INVALID_QUEUE_POSITION_ERROR);
+  }
+
+  return position;
+}
+
+export function validateUpcomingCount(count, minimum) {
+  if (count < minimum) {
+    throw new ValidationError(ERROR_CODES.INSUFFICIENT_UPCOMING, INSUFFICIENT_UPCOMING_ERROR);
+  }
+
+  return count;
+}
+
+export function validateLoopMode(mode) {
+  if (!Object.values(LOOP_MODES).includes(mode)) {
+    throw new ValidationError(ERROR_CODES.INVALID_LOOP_MODE, INVALID_LOOP_MODE_ERROR);
+  }
+
+  return mode;
+}
+
+export function validateVolumeLevel(level) {
+  if (!Number.isInteger(level) || level < MIN_VOLUME || level > MAX_VOLUME) {
+    throw new ValidationError(ERROR_CODES.INVALID_VOLUME, INVALID_VOLUME_ERROR);
+  }
+
+  return level;
 }

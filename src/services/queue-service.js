@@ -20,6 +20,42 @@ export function clearQueue(guildId) {
   findQueue(guildId)?.clear();
 }
 
+export function clearUpcoming(guildId) {
+  const queue = findQueue(guildId);
+
+  return queue ? queue.clearUpcoming() : 0;
+}
+
+export function removeUpcomingAt(guildId, position) {
+  const queue = findQueue(guildId);
+
+  if (!queue) {
+    return null;
+  }
+
+  const song = queue.getUpcoming()[position - 1] ?? null;
+
+  if (!song) {
+    return null;
+  }
+
+  queue.remove(song);
+
+  return song;
+}
+
+export function getUpcomingCount(guildId) {
+  const queue = findQueue(guildId);
+
+  return queue ? queue.getUpcoming().length : 0;
+}
+
+export function shuffleUpcoming(guildId) {
+  const queue = findQueue(guildId);
+
+  return queue ? queue.shuffle() : [];
+}
+
 export function moveSong(guildId, fromIndex, toIndex) {
   const queue = findQueue(guildId);
 
