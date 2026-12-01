@@ -25,7 +25,7 @@ async function bootstrap() {
   const client = createClient();
 
   await loadEvents(client);
-  await loadCommands();
+  client.commands = await loadCommands();
   await login(client, token);
 }
 
