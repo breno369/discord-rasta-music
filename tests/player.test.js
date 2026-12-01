@@ -272,6 +272,81 @@ describe('Player filters', () => {
 
     player.destroy();
   });
+
+  it('aplica preset e velocidade juntos, mantendo a música atual', async () => {
+    const { player } = createPlayer();
+    const events = track(player);
+
+    await startWith(player, ['a', 'b']);
+    const applied = player.setFilter(AUDIO_FILTERS.KARAOKE, { speed: 1.5 });
+
+    assert.deepEqual(applied, { filter: AUDIO_FILTERS.KARAOKE, speed: 1.5 });
+    assert.equal(player.getSpeed(), 1.5);
+    await settle(150);
+
+    assert.equal(player.getCurrentSong().id, 'a');
+    assert.equal(events.filter((event) => event.name === PLAYER_EVENTS.SONG_FINISHED).length, 0);
+
+    player.destroy();
+  });
+});
+
+describe('Player seek', () => {
+  it('move a posição para o tempo pedido e recomeça a leitura no ponto', async () => {
+    const { player } = createPlayer();
+
+    await startWith(player, ['a', 'b']);
+    assert.equal(player.getPlaybackPositionMs(), 0);
+
+    assert.equal(player.seek(90), true);
+    await settle(150);
+
+    assert.equal(player.getCurrentSong().id, 'a');
+    assert.equal(player.getPlaybackPositionMs(), 90000);
+    assert.equal(player.getState(), PLAYER_STATES.PLAYING);
+
+    player.destroy();
+  });
+
+  it('acumula o áudio consumido desde o seek', async () => {
+    const { player } = createPlayer();
+
+    await startWith(player, ['a']);
+    player.seek(30);
+    await settle(150);
+
+    // read() devolve 0 no stub: a posição fica no ponto do seek.
+    assert.equal(player.getPlaybackPositionMs(), 30000);
+    assert.equal(player.getPlaybackPositionMs(), 30000);
+
+    player.destroy();
+  });
+
+  it('rejeita tempos inválidos e o seek sem música', () => {
+    const { player } = createPlayer();
+
+    assert.equal(player.seek(-5), false);
+    assert.equal(player.seek(Number.NaN), false);
+    assert.equal(player.seek(10), false);
+
+    player.destroy();
+  });
+
+  it('replay descarta o seek e recarrega a faixa atual do começo', async () => {
+    const { player } = createPlayer();
+
+    await startWith(player, ['a', 'b']);
+    player.seek(45);
+    await settle(150);
+
+    const replayed = player.replay();
+
+    assert.equal(replayed.id, 'a');
+    assert.equal(player.getCurrentSong().id, 'a');
+    assert.equal(player.getPlaybackPositionMs(), 0);
+
+    player.destroy();
+  });
 });
 
 describe('Player volume', () => {

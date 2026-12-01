@@ -5,6 +5,7 @@ import { buildFfmpegFilterChain } from '../audio/filters.js';
 import config from '../config.js';
 import { FFMPEG_PROCESS_ERROR } from '../constants/errors.js';
 import {
+  DEFAULT_PLAYBACK_SPEED,
   EPIPE_ERROR_CODE,
   FFMPEG_BASE_ARGS,
   FFMPEG_BINARY,
@@ -13,6 +14,7 @@ import {
   FFMPEG_OUTPUT_ARGS,
   FFMPEG_PROBE_ARGS,
   FFMPEG_RECONNECT_ARGS,
+  FFMPEG_SEEK_ARGUMENT,
   FFMPEG_STDERR_MAX_LENGTH,
   FFMPEG_SUCCESS_EXIT_CODE,
   FFMPEG_TERMINATION_SIGNAL,
@@ -20,6 +22,7 @@ import {
   NEUTRAL_VOLUME_SCALAR,
 } from '../constants/settings.js';
 import { logger } from './logger.js';
+import { roundSeconds } from './time.js';
 
 function collectStderr(child) {
   let stderr = '';
@@ -46,10 +49,21 @@ function describeInput(audioInput) {
   return typeof audioInput === 'string' ? audioInput : null;
 }
 
+// O `-ss` fica antes de `-i` (opção de entrada): o FFmpeg descarta o trecho
+// anterior e começa a decodificar exatamente no ponto pedido.
+function buildSeekArguments(seekSeconds) {
+  if (!Number.isFinite(seekSeconds) || seekSeconds <= 0) {
+    return [];
+  }
+
+  return [FFMPEG_SEEK_ARGUMENT, String(roundSeconds(seekSeconds, 3))];
+}
+
 export function createFfmpegStream(
   audioInput,
   volumeScalar = NEUTRAL_VOLUME_SCALAR,
   filter = undefined,
+  { seekSeconds = 0, speed = DEFAULT_PLAYBACK_SPEED } = {},
 ) {
   const executable = config.get('ffmpegPath') || FFMPEG_BINARY;
   const isPiped = audioInput instanceof Readable;
@@ -58,9 +72,10 @@ export function createFfmpegStream(
     : [...FFMPEG_RECONNECT_ARGS, FFMPEG_INPUT_ARGUMENT, audioInput];
   const argumentsList = [
     ...FFMPEG_BASE_ARGS,
+    ...buildSeekArguments(seekSeconds),
     ...inputArguments,
     FFMPEG_VOLUME_FILTER_ARGUMENT,
-    buildFfmpegFilterChain(filter, volumeScalar),
+    buildFfmpegFilterChain(filter, volumeScalar, speed),
     ...FFMPEG_OUTPUT_ARGS,
   ];
   const child = spawn(executable, argumentsList, {
@@ -71,10 +86,14 @@ export function createFfmpegStream(
   const inputPreviewChunks = [];
   let destroyed = false;
   let stopped = false;
+  // Encerramento intencional (seek/filtro/`stop`): o `SIGKILL` no FFmpeg filho
+  // não é falha e não pode ser registado como `FFMPEG_PROCESS_ERROR`.
+  let intentionalClose = false;
   let inputBytesSeen = 0;
 
   function fail(error, context = {}) {
-    if (stopped) {
+    // Fechamento intencional ou já encerrado: não registar como falha.
+    if (intentionalClose || stopped || destroyed) {
       return;
     }
 
@@ -131,6 +150,13 @@ export function createFfmpegStream(
       return;
     }
 
+    // Fechamento intencional (ou falha já registada em `fail`): não duplicar erro.
+    // `output.destroyed` cobre o `SIGKILL`/saída provocada pelo `close` antes
+    // do `output.on('close')` correr.
+    if (intentionalClose || stopped || destroyed || output.destroyed) {
+      return;
+    }
+
     const inputPreview = toHexPreview(Buffer.concat(inputPreviewChunks));
     const stderr = getStderr();
     const error = new Error(`${FFMPEG_PROCESS_ERROR} Exit code: ${code}. Signal: ${signal}.`);
@@ -147,10 +173,8 @@ export function createFfmpegStream(
       FFMPEG_PROCESS_ERROR,
     );
 
-    if (!stopped && !destroyed) {
-      destroyed = true;
-      output.destroy(error);
-    }
+    destroyed = true;
+    output.destroy(error);
   });
 
   output.on('close', () => {
@@ -161,6 +185,8 @@ export function createFfmpegStream(
     }
 
     if (child.exitCode === null && child.signalCode === null) {
+      // Encerramento pedido pelo `output`: sinalize antes de matar o filho.
+      intentionalClose = true;
       child.kill(FFMPEG_TERMINATION_SIGNAL);
     }
   });

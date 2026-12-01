@@ -24,6 +24,10 @@ import {
   CONFIRM_VIDEO_LIST_HEADER,
   FAILURE_DETAIL_TEMPLATE,
   FILTER_APPLIED_TEMPLATE,
+  FILTER_SPEED_TEMPLATE,
+  GRABBED_TEMPLATE,
+  GRAB_EMBED_TITLE,
+  GRAB_FOOTER_TEMPLATE,
   HISTORY_CLEARED_RESPONSE,
   HISTORY_EMBED_TITLE,
   HISTORY_EMPTY_RESPONSE,
@@ -32,7 +36,21 @@ import {
   LEFT_RESPONSE,
   LOOP_MODE_LABELS,
   LOOP_SET_TEMPLATE,
+  NO_DUPLICATES_REMOVED_RESPONSE,
   NOW_PLAYING_EMBED_TITLE,
+  NOW_PLAYING_FILTER_FIELD_NAME,
+  NOW_PLAYING_LOOP_FIELD_NAME,
+  NOW_PLAYING_PAUSED_LABEL,
+  NOW_PLAYING_PLAYING_LABEL,
+  NOW_PLAYING_PROGRESS_TEMPLATE,
+  NOW_PLAYING_STATE_FIELD_NAME,
+  NOW_PLAYING_VOLUME_FIELD_NAME,
+  PANEL_BUTTON_LABELS,
+  PANEL_BUTTON_PAUSE_LABEL,
+  PANEL_BUTTON_RESUME_LABEL,
+  PANEL_EMBED_TITLE,
+  PANEL_EMPTY_DESCRIPTION,
+  PANEL_FOOTER_TEXT,
   PAUSED_RESPONSE,
   PLAY_EMBED_TITLE,
   PLAY_PLAYLIST_ADDED_TEMPLATE,
@@ -54,7 +72,9 @@ import {
   PLAYLIST_SONGS_EMPTY_RESPONSE,
   QUEUE_CLEARED_TEMPLATE,
   QUEUE_CURRENT_TEMPLATE,
+  QUEUE_DUPLICATES_REMOVED_TEMPLATE,
   QUEUE_EMBED_TITLE,
+  QUEUE_EMPTY_FIELD_NAME,
   QUEUE_EMPTY_RESPONSE,
   QUEUE_FOOTER_TEMPLATE,
   QUEUE_ITEM_TEMPLATE,
@@ -62,8 +82,19 @@ import {
   QUEUE_PREVIOUS_TEMPLATE,
   QUEUE_REMOVED_TEMPLATE,
   QUEUE_SHUFFLED_TEMPLATE,
+  QUEUE_SKIPPED_TO_TEMPLATE,
   QUEUE_UPCOMING_HEADER,
   RESUMED_RESPONSE,
+  RESTRICTED_CHANNELS_EMBED_TITLE,
+  RESTRICTED_CHANNELS_FOOTER_TEMPLATE,
+  RESTRICTED_CHANNELS_ITEM_TEMPLATE,
+  RESTRICTED_CHANNELS_LIST_EMPTY_RESPONSE,
+  RESTRICTED_CHANNELS_CLEARED_RESPONSE,
+  RESTRICTED_CHANNEL_ADDED_TEMPLATE,
+  RESTRICTED_CHANNEL_REMOVED_TEMPLATE,
+  SEEK_DONE_TEMPLATE,
+  SEEK_FORWARD_TEMPLATE,
+  SEEK_REWIND_TEMPLATE,
   STATS_EMBED_FOOTER,
   STATS_EMBED_TITLE,
   STATS_GUILDS_FIELD_NAME,
@@ -85,11 +116,15 @@ import {
   SETTINGS_UPDATED_TEMPLATE,
   SETTINGS_VIEW_TEMPLATE,
   SKIPPED_RESPONSE,
+  SLEEP_TIMER_CANCELLED_RESPONSE,
+  SLEEP_TIMER_SET_TEMPLATE,
   SONG_AUTHOR_FIELD_NAME,
   SONG_DURATION_FIELD_NAME,
   SONG_SOURCE_FIELD_NAME,
   SOURCE_LABELS,
   STOPPED_RESPONSE,
+  TRACK_INSERTED_TEMPLATE,
+  TRACK_REPLAYED_TEMPLATE,
   UNKNOWN_AUTHOR_LABEL,
   UNKNOWN_DURATION_LABEL,
   UNKNOWN_TITLE_LABEL,
@@ -97,11 +132,19 @@ import {
 } from '../../constants/commands.js';
 import {
   CHOICE_BUTTON_ID_PREFIX,
+  DEFAULT_PLAYBACK_SPEED,
   EMBED_ACCENT_COLOR,
   EMBED_DESCRIPTION_MAX_LENGTH,
   EMBED_FIELD_VALUE_MAX_LENGTH,
   EMBED_TITLE_MAX_LENGTH,
   FAILURE_DETAIL_MAX_LENGTH,
+  LOOP_MODES,
+  PANEL_ACTION_LOOP,
+  PANEL_ACTION_PAUSE_RESUME,
+  PANEL_ACTION_STOP,
+  PANEL_ACTIONS,
+  PANEL_BUTTON_ID_PREFIX,
+  PANEL_ID_SEPARATOR,
   QUEUE_TITLE_MAX_LENGTH,
   RESULT_CODES,
   SEARCH_MENU_ID_PREFIX,
@@ -110,7 +153,7 @@ import {
   SELECT_OPTION_VALUE_MAX_LENGTH,
 } from '../../constants/settings.js';
 import { formatTemplate, formatText, truncateText } from '../../utils/format.js';
-import { formatDuration } from '../../utils/time.js';
+import { buildProgressBar, formatDuration, formatSeekTime } from '../../utils/time.js';
 
 const URL_PATTERN = /^https?:\/\//;
 const FAILURE_PAYLOAD = Object.freeze({
@@ -277,6 +320,85 @@ function buildSongEmbed(song, title = PLAY_EMBED_TITLE) {
 // Embed discreto enviado no canal da sessão pela música que começa a tocar.
 export function buildNowPlayingEmbed(song) {
   return buildSongEmbed(song, NOW_PLAYING_EMBED_TITLE);
+}
+
+// `/nowplaying` mostra o mesmo embed da faixa atual com a barra de progresso e
+// o estado da sessão; sem duração a barra mostra a faixa vazia.
+function formatProgress({ positionMs, duration }) {
+  const elapsed = formatDuration(((positionMs ?? 0) / 1000) | 0);
+
+  return formatTemplate(NOW_PLAYING_PROGRESS_TEMPLATE, {
+    bar: buildProgressBar(positionMs ?? 0, duration ?? 0),
+    elapsed,
+    duration: formatDurationLabel(duration),
+  });
+}
+
+export function buildNowPlayingDetailsEmbed(result) {
+  const embed = buildSongEmbed(result.song, NOW_PLAYING_EMBED_TITLE)
+    .setDescription(formatProgress(result))
+    .addFields(
+      {
+        name: NOW_PLAYING_VOLUME_FIELD_NAME,
+        value: `${result.volume ?? 0}%`,
+        inline: true,
+      },
+      {
+        name: NOW_PLAYING_LOOP_FIELD_NAME,
+        value: LOOP_MODE_LABELS[result.loopMode] ?? result.loopMode,
+        inline: true,
+      },
+      {
+        name: NOW_PLAYING_FILTER_FIELD_NAME,
+        value: formatFilterLabel(result.filter, result.speed),
+        inline: true,
+      },
+      {
+        name: NOW_PLAYING_STATE_FIELD_NAME,
+        value: result.paused ? NOW_PLAYING_PAUSED_LABEL : NOW_PLAYING_PLAYING_LABEL,
+        inline: true,
+      },
+    );
+
+  return embed;
+}
+
+// `/grab`: o embed vai por direct message, então o rodapé aponta quem pediu e a
+// descrição leva o link direto para abrir a faixa.
+export function buildGrabEmbed(song, user) {
+  const pageUrl = getPreviewUrl(song.url);
+  const embed = buildSongEmbed(song, GRAB_EMBED_TITLE).setFooter({
+    text: formatTemplate(GRAB_FOOTER_TEMPLATE, {
+      user: formatText(user?.username, EMBED_FIELD_VALUE_MAX_LENGTH, UNKNOWN_AUTHOR_LABEL),
+    }),
+  });
+
+  return pageUrl ? embed.setDescription(pageUrl) : embed;
+}
+
+function formatFilterLabel(filter, speed) {
+  // "Velocidade" não descreve um efeito próprio: o rótulo mostra o multiplicador.
+  const label = AUDIO_FILTER_LABELS[filter] ?? filter;
+
+  if (Number.isFinite(speed) && speed !== DEFAULT_PLAYBACK_SPEED) {
+    return formatTemplate(FILTER_SPEED_TEMPLATE, { filter: label, speed });
+  }
+
+  return label;
+}
+
+// `/forward` e `/rewind` levam a quantidade deslocada; `/seek` responde com o
+// tempo final alcançado.
+function buildSeekContent(result) {
+  if (Number.isFinite(result.amount)) {
+    return result.amount > 0
+      ? formatTemplate(SEEK_FORWARD_TEMPLATE, { seconds: result.amount })
+      : formatTemplate(SEEK_REWIND_TEMPLATE, { seconds: Math.abs(result.amount) });
+  }
+
+  return formatTemplate(SEEK_DONE_TEMPLATE, {
+    time: formatSeekTime(Math.max(0, result.seconds ?? 0)),
+  });
 }
 
 // Cada resultado traz a Song da faixa (metadados oficiais) e o vídeo usado na
@@ -559,6 +681,123 @@ function buildSettingsEmbed(settings) {
     );
 }
 
+// Texto do painel: a descrição traz a música e o progresso, e os campos mostram o
+// estado da sessão; sem música o painel só orienta a abrir uma sessão.
+function buildPanelDescription(snapshot) {
+  if (!snapshot?.song) {
+    return PANEL_EMPTY_DESCRIPTION;
+  }
+
+  return [
+    formatTitle(snapshot.song.title),
+    formatAuthor(snapshot.song.author),
+    formatProgress(snapshot),
+  ].join('\n');
+}
+
+function buildPanelFields(snapshot) {
+  if (!snapshot?.song) {
+    return [];
+  }
+
+  return [
+    {
+      name: NOW_PLAYING_STATE_FIELD_NAME,
+      value: snapshot.paused ? NOW_PLAYING_PAUSED_LABEL : NOW_PLAYING_PLAYING_LABEL,
+      inline: true,
+    },
+    { name: NOW_PLAYING_VOLUME_FIELD_NAME, value: `${snapshot.volume ?? 0}%`, inline: true },
+    {
+      name: NOW_PLAYING_LOOP_FIELD_NAME,
+      value: LOOP_MODE_LABELS[snapshot.loopMode] ?? snapshot.loopMode,
+      inline: true,
+    },
+    {
+      name: NOW_PLAYING_FILTER_FIELD_NAME,
+      value: formatFilterLabel(snapshot.filter, snapshot.speed),
+      inline: true,
+    },
+    { name: QUEUE_EMPTY_FIELD_NAME, value: String(snapshot.upcomingCount ?? 0), inline: true },
+  ];
+}
+
+function buildPanelButtonLabel(action, snapshot) {
+  if (action === PANEL_ACTION_PAUSE_RESUME) {
+    return snapshot?.paused ? PANEL_BUTTON_RESUME_LABEL : PANEL_BUTTON_PAUSE_LABEL;
+  }
+
+  return PANEL_BUTTON_LABELS[action];
+}
+
+function buildPanelButtons(guildId, snapshot) {
+  const active = Boolean(snapshot?.song);
+
+  return new ActionRowBuilder().addComponents(
+    ...PANEL_ACTIONS.map((action) =>
+      new ButtonBuilder()
+        .setCustomId(`${PANEL_BUTTON_ID_PREFIX}${guildId}${PANEL_ID_SEPARATOR}${action}`)
+        .setLabel(buildPanelButtonLabel(action, snapshot))
+        .setStyle(buildPanelButtonStyle(action, snapshot))
+        .setDisabled(!active),
+    ),
+  );
+}
+
+function buildPanelButtonStyle(action, snapshot) {
+  if (action === PANEL_ACTION_PAUSE_RESUME) {
+    return ButtonStyle.Primary;
+  }
+
+  if (action === PANEL_ACTION_STOP) {
+    return ButtonStyle.Danger;
+  }
+
+  if (action === PANEL_ACTION_LOOP && snapshot?.loopMode === LOOP_MODES.QUEUE) {
+    return ButtonStyle.Success;
+  }
+
+  return ButtonStyle.Secondary;
+}
+
+// `/musicpanel`: o embed e os botões do painel, também usados para atualizar a
+// mensagem depois de cada clique.
+export function buildMusicPanelPayload(snapshot, guildId) {
+  const thumbnail = getPreviewUrl(snapshot?.song?.thumbnail);
+  const embed = new EmbedBuilder()
+    .setTitle(PANEL_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(truncateText(buildPanelDescription(snapshot), EMBED_DESCRIPTION_MAX_LENGTH))
+    .addFields(buildPanelFields(snapshot))
+    .setFooter({ text: PANEL_FOOTER_TEXT });
+
+  if (thumbnail) {
+    embed.setThumbnail(thumbnail);
+  }
+
+  return { embeds: [embed], components: [buildPanelButtons(guildId, snapshot)] };
+}
+
+function buildRestrictedChannelsEmbed(channels) {
+  const description = channels
+    .map((channel, index) =>
+      formatTemplate(RESTRICTED_CHANNELS_ITEM_TEMPLATE, { index: index + 1, channel }),
+    )
+    .join('');
+
+  return new EmbedBuilder()
+    .setTitle(RESTRICTED_CHANNELS_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(
+      truncateText(
+        description || RESTRICTED_CHANNELS_LIST_EMPTY_RESPONSE,
+        EMBED_DESCRIPTION_MAX_LENGTH,
+      ),
+    )
+    .setFooter({
+      text: formatTemplate(RESTRICTED_CHANNELS_FOOTER_TEMPLATE, { count: channels.length }),
+    });
+}
+
 function buildDynamicContent(result) {
   switch (result.code) {
     case RESULT_CODES.PLAY_PLAYLIST_ADDED:
@@ -586,9 +825,32 @@ function buildDynamicContent(result) {
       return result.song?.title
         ? formatTemplate(QUEUE_PREVIOUS_TEMPLATE, { title: truncateText(result.song.title) })
         : null;
+    case RESULT_CODES.QUEUE_SKIPPED_TO:
+      return result.song?.title
+        ? formatTemplate(QUEUE_SKIPPED_TO_TEMPLATE, {
+            title: truncateText(result.song.title),
+            count: result.skipped ?? 0,
+          })
+        : null;
+    case RESULT_CODES.QUEUE_DUPLICATES_REMOVED:
+      return result.count > 0
+        ? formatTemplate(QUEUE_DUPLICATES_REMOVED_TEMPLATE, { count: result.count })
+        : NO_DUPLICATES_REMOVED_RESPONSE;
+    case RESULT_CODES.TRACK_REPLAYED:
+      return result.song?.title
+        ? formatTemplate(TRACK_REPLAYED_TEMPLATE, { title: truncateText(result.song.title) })
+        : null;
+    case RESULT_CODES.TRACK_INSERTED:
+      return result.song?.title
+        ? formatTemplate(TRACK_INSERTED_TEMPLATE, { title: truncateText(result.song.title) })
+        : null;
+    case RESULT_CODES.TRACK_GRABBED:
+      return GRABBED_TEMPLATE;
+    case RESULT_CODES.SEEKED:
+      return buildSeekContent(result);
     case RESULT_CODES.FILTER_APPLIED:
       return formatTemplate(FILTER_APPLIED_TEMPLATE, {
-        filter: AUDIO_FILTER_LABELS[result.filter] ?? result.filter,
+        filter: formatFilterLabel(result.filter, result.speed),
       });
     case RESULT_CODES.LOOP_SET:
       return formatTemplate(LOOP_SET_TEMPLATE, {
@@ -631,6 +893,20 @@ function buildDynamicContent(result) {
         volume: result.settings?.defaultVolume ?? 0,
         idleSeconds: Math.round((result.settings?.idleTimeoutMs ?? 0) / 1000),
       });
+    case RESULT_CODES.AUTOPLAY_TOGGLED:
+    case RESULT_CODES.TWENTY_FOUR_SEVEN_SET:
+    case RESULT_CODES.ANNOUNCE_SET:
+      return result.message ?? null;
+    case RESULT_CODES.SLEEP_TIMER_SET:
+      return formatTemplate(SLEEP_TIMER_SET_TEMPLATE, { minutes: result.minutes ?? 0 });
+    case RESULT_CODES.SLEEP_TIMER_CANCELLED:
+      return SLEEP_TIMER_CANCELLED_RESPONSE;
+    case RESULT_CODES.RESTRICTED_CHANNEL_ADDED:
+      return formatTemplate(RESTRICTED_CHANNEL_ADDED_TEMPLATE, { channel: result.channel });
+    case RESULT_CODES.RESTRICTED_CHANNEL_REMOVED:
+      return formatTemplate(RESTRICTED_CHANNEL_REMOVED_TEMPLATE, { channel: result.channel });
+    case RESULT_CODES.RESTRICTED_CHANNELS_CLEARED:
+      return RESTRICTED_CHANNELS_CLEARED_RESPONSE;
     default:
       return null;
   }
@@ -652,6 +928,14 @@ export function buildReply(result) {
     return { embeds: [buildSongEmbed(result.song)], flags: MessageFlags.Ephemeral };
   }
 
+  if (result.code === RESULT_CODES.TRACK_INSERTED && result.song) {
+    return { embeds: [buildSongEmbed(result.song)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.NOW_PLAYING && result.song) {
+    return { embeds: [buildNowPlayingDetailsEmbed(result)] };
+  }
+
   if (result.code === RESULT_CODES.HISTORY) {
     return { embeds: [buildHistoryEmbed(result.items)], flags: MessageFlags.Ephemeral };
   }
@@ -666,6 +950,18 @@ export function buildReply(result) {
 
   if (result.code === RESULT_CODES.SETTINGS_VIEW && result.settings) {
     return { embeds: [buildSettingsEmbed(result.settings)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.RESTRICTED_CHANNELS && result.channels) {
+    return {
+      embeds: [buildRestrictedChannelsEmbed(result.channels)],
+      flags: MessageFlags.Ephemeral,
+    };
+  }
+
+  // O painel é público: é ele mesmo o controle da sessão no canal.
+  if (result.code === RESULT_CODES.PANEL_OPENED) {
+    return buildMusicPanelPayload(result.snapshot, result.guildId);
   }
 
   if (result.code === RESULT_CODES.PLAYLIST_SAVED && result.playlist) {

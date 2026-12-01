@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 const { Queue } = await import('../src/models/queue.js');
-const { LOOP_MODES } = await import('../src/constants/settings.js');
+const { LOOP_MODES, MAX_QUEUE_SIZE } = await import('../src/constants/settings.js');
 
 function song(id) {
   return { id };
@@ -210,6 +210,123 @@ describe('Queue.move', () => {
     assert.equal(queue.move(0, 2), false);
     assert.equal(queue.move(0.5, 1), false);
     assert.equal(queue.move('0', 1), false);
+  });
+});
+
+describe('Queue.unshift', () => {
+  it('entra no topo das próximas, imediatamente após a faixa atual', () => {
+    const { queue } = createQueue(3);
+    const first = queue.next();
+    queue.remember(first);
+
+    queue.unshift(song('top'));
+
+    assert.deepEqual(ids(queue.getUpcoming()), ['top', 's1', 's2']);
+    assert.equal(queue.getCurrent(), first);
+  });
+
+  it('vira a faixa atual quando a fila estava vazia', () => {
+    const queue = new Queue();
+
+    queue.unshift(song('only'));
+
+    assert.deepEqual(ids(queue.getUpcoming()), ['only']);
+    assert.equal(queue.size(), 1);
+  });
+
+  it('respeita o limite da fila', () => {
+    const queue = new Queue();
+
+    for (let index = 0; index < MAX_QUEUE_SIZE; index += 1) {
+      queue.add(song(`s${index}`));
+    }
+
+    assert.equal(queue.unshift(song('extra')), MAX_QUEUE_SIZE);
+    assert.equal(queue.getUpcoming().length, MAX_QUEUE_SIZE);
+    assert.equal(queue.getUpcoming().at(-1).id, `s${MAX_QUEUE_SIZE - 1}`);
+  });
+});
+
+describe('Queue.skipTo', () => {
+  it('descarta as próximas anteriores e deixa a alvo pendente (base-1 com a atual)', () => {
+    const { queue } = createQueue(5);
+    const first = queue.next();
+    queue.remember(first);
+
+    // Posições: 1 = atual (s0), 2 = s1, 3 = s2, 4 = s3, 5 = s4.
+    assert.equal(queue.skipTo(3).id, 's2');
+    assert.equal(queue.getCurrent().id, 's2');
+    assert.deepEqual(ids(queue.getUpcoming()), ['s3', 's4']);
+    assert.deepEqual(ids(queue.getHistory()), ['s0']);
+  });
+
+  it('escolher a posição 1 repete a faixa atual sem mexer nas próximas', () => {
+    const { queue } = createQueue(3);
+    const first = queue.next();
+    queue.remember(first);
+
+    assert.equal(queue.skipTo(1), first);
+    assert.equal(queue.getCurrent(), first);
+    assert.deepEqual(ids(queue.getUpcoming()), ['s1', 's2']);
+  });
+
+  it('rejeita posições fora da fila ou sem faixa atual', () => {
+    const empty = new Queue();
+
+    assert.equal(empty.skipTo(2), null);
+
+    const { queue } = createQueue(2);
+    queue.next();
+
+    assert.equal(queue.skipTo(0), null);
+    assert.equal(queue.skipTo(4), null);
+    assert.equal(queue.skipTo(1.5), null);
+  });
+});
+
+describe('Queue.removeDuplicates', () => {
+  it('remove repetidas pela URL e mantém a primeira ocorrência', () => {
+    const queue = new Queue();
+    const url = (id) => ({ id, url: `https://example.test/${id}` });
+
+    queue.add(url('a'));
+    queue.add(url('b'));
+    queue.add(url('a'));
+    queue.add(url('c'));
+    queue.add({ ...url('b2'), url: 'https://example.test/b' });
+
+    assert.equal(queue.removeDuplicates(), 2);
+    assert.deepEqual(ids(queue.getUpcoming()), ['a', 'b', 'c']);
+  });
+
+  it('usa o id quando a faixa não tem URL', () => {
+    const queue = new Queue();
+
+    queue.add({ id: 'x' });
+    queue.add({ id: 'y' });
+    queue.add({ id: 'x' });
+
+    assert.equal(queue.removeDuplicates(), 1);
+    assert.deepEqual(ids(queue.getUpcoming()), ['x', 'y']);
+  });
+
+  it('não alcança a faixa atual nem o histórico', () => {
+    // A faixa adicionada é uma nova entrada com a mesma URL da atual.
+    const queue = new Queue();
+    const current = { id: 's0', url: 'https://example.test/s0' };
+
+    queue.add(current);
+    queue.next();
+    queue.remember(queue.getCurrent());
+    // A repetida é das próximas; a URL igual à da atual não é removida daqui.
+    queue.add({ id: 's1', url: 'https://example.test/s1' });
+    queue.add({ id: 's1-again', url: 'https://example.test/s1' });
+
+    assert.equal(queue.removeDuplicates(), 1);
+    assert.equal(queue.getCurrent(), current);
+    assert.deepEqual(ids(queue.getHistory()), ['s0']);
+    assert.deepEqual(ids(queue.getUpcoming()), ['s1']);
+    assert.equal(queue.removeDuplicates(), 0);
   });
 });
 

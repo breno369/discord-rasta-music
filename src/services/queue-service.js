@@ -84,6 +84,26 @@ export function moveUpcoming(guildId, fromPosition, toPosition) {
   return moved ? song : null;
 }
 
+// Faixas descartadas pelo `skipTo`: tudo entre a atual e a alvo.
+export function countSkipped(position) {
+  return Math.max(0, position - 2);
+}
+
+// Posição base-1 contando a atual como 1; o Player toca a faixa alvo sem passar
+// pela seleção automática, como faz em `/previous`.
+export function skipToPosition(guildId, position) {
+  return findQueue(guildId)?.skipTo(position) ?? null;
+}
+
+export function removeDuplicates(guildId) {
+  return findQueue(guildId)?.removeDuplicates() ?? 0;
+}
+
+// Entra no topo das próximas: a música toca logo depois da atual.
+export function addFirst(guildId, song) {
+  return findQueue(guildId)?.unshift(song) ?? 0;
+}
+
 export function getAllSongs(guildId) {
   return findQueue(guildId)?.toArray() ?? [];
 }
@@ -92,6 +112,11 @@ export function getPreviousSong(guildId) {
   const queue = findQueue(guildId);
 
   return queue?.getHistory().at(-1) ?? null;
+}
+
+// Histórico da sessão (cópia), do mais antigo ao mais recente.
+export function getHistory(guildId) {
+  return findQueue(guildId)?.getHistory() ?? [];
 }
 
 export function shuffleQueue(guildId) {

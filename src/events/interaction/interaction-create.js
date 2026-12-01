@@ -3,6 +3,7 @@ import { Events, MessageFlags } from 'discord.js';
 import { getCommand } from '../../client/command-loader.js';
 import {
   COMMAND_FAILURE_RESPONSE,
+  HELP_COMMAND_CATEGORIES,
   UNKNOWN_COMMAND_RESPONSE,
   VALIDATION_RESPONSES,
 } from '../../constants/commands.js';
@@ -11,14 +12,20 @@ import {
   UNKNOWN_COMMAND_WARNING,
   VALIDATION_FAILED_WARNING,
 } from '../../constants/errors.js';
+import * as musicService from '../../services/music-service.js';
 import { logger } from '../../utils/logger.js';
 import { ValidationError } from '../../validators/command.js';
+import { handlePanelControl, isPanelButton } from './panel-control.js';
 import {
   handleSearchAdd,
   handleSearchSelect,
   isChoiceButton,
   isSearchMenu,
 } from './search-select.js';
+
+// Comandos restringíveis por `/restrictchannels`: música e fila, sempre pela
+// categoria do `/help`. Comandos administrativos e utilidades passam direto.
+const RESTRICTED_HELP_CATEGORIES = Object.freeze(['music', 'queue']);
 
 function serializeOptions(options = []) {
   return options.map((option) => ({
@@ -72,6 +79,34 @@ function isSearchComponent(interaction) {
   );
 }
 
+function isRestrictedCommand(commandName) {
+  return RESTRICTED_HELP_CATEGORIES.includes(HELP_COMMAND_CATEGORIES[commandName]);
+}
+
+// A restrição é verificada antes de o comando tocar em fila, voz ou planilhas;
+// sem canais permitidos, a sessão inteira de música fica liberada.
+async function assertCommandAllowed(interaction, commandName) {
+  if (isRestrictedCommand(commandName)) {
+    await musicService.assertChannelAllowed(interaction);
+  }
+}
+
+async function handlePanelComponent(interaction) {
+  try {
+    await handlePanelControl(interaction);
+  } catch (error) {
+    logger.error(
+      {
+        err: error,
+        customId: interaction.customId,
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+      },
+      INTERACTION_ROUTING_FAILED_ERROR,
+    );
+  }
+}
+
 // Menus e botões da busca respondem normalmente em menos de 3s; o handler é
 // registrado antes da resposta, mas o fluxo só aguarda I/O depois de reconhecer
 // a interação (deferUpdate ou editReply dentro de 2s).
@@ -99,6 +134,11 @@ async function handleSearchComponent(interaction) {
 }
 
 export async function handler(interaction) {
+  if (interaction.isButton() && isPanelButton(interaction.customId)) {
+    await handlePanelComponent(interaction);
+    return;
+  }
+
   if (isSearchComponent(interaction)) {
     logger.info(
       {
@@ -146,6 +186,7 @@ export async function handler(interaction) {
   }
 
   try {
+    await assertCommandAllowed(interaction, interaction.commandName);
     await command.respond(interaction);
   } catch (error) {
     const context = {

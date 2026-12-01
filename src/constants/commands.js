@@ -1,4 +1,14 @@
-import { AUDIO_FILTERS, ERROR_CODES, LOOP_MODES, SOURCE_AUTO, SOURCES } from './settings.js';
+import {
+  AUDIO_FILTERS,
+  ERROR_CODES,
+  LOOP_MODES,
+  PANEL_ACTION_LOOP,
+  PANEL_ACTION_SHUFFLE,
+  PANEL_ACTION_SKIP,
+  PANEL_ACTION_STOP,
+  SOURCE_AUTO,
+  SOURCES,
+} from './settings.js';
 
 export const PING_COMMAND_NAME = 'ping';
 export const PING_COMMAND_DESCRIPTION = 'Verifica se o bot está respondendo.';
@@ -68,6 +78,52 @@ export const QUEUE_PREVIOUS_COMMAND_NAME = 'previous';
 export const QUEUE_PREVIOUS_COMMAND_DESCRIPTION =
   'Volta para a música anterior da sessão e a coloca no topo da fila.';
 
+export const QUEUE_SKIPTO_COMMAND_NAME = 'skipto';
+export const QUEUE_SKIPTO_COMMAND_DESCRIPTION =
+  'Pula direto para uma posição da fila, descartando as próximas anteriores.';
+export const QUEUE_SKIPTO_POSITION_OPTION_NAME = 'posicao';
+export const QUEUE_SKIPTO_POSITION_OPTION_DESCRIPTION =
+  'Posição da música na fila, contando a atual como 1.';
+export const QUEUE_REMOVEDUPS_COMMAND_NAME = 'removedups';
+export const QUEUE_REMOVEDUPS_COMMAND_DESCRIPTION =
+  'Remove das próximas músicas repetidas da mesma música.';
+
+export const REPLAY_COMMAND_NAME = 'replay';
+export const REPLAY_COMMAND_DESCRIPTION = 'Reinicia a música atual do começo.';
+
+export const FIRSTPLAY_COMMAND_NAME = 'firstplay';
+export const FIRSTPLAY_COMMAND_DESCRIPTION =
+  'Adiciona uma música no topo da fila e a reproduz em seguida.';
+export const FIRSTPLAY_QUERY_OPTION_NAME = 'query';
+export const FIRSTPLAY_QUERY_OPTION_DESCRIPTION = 'URL de música ou termo de busca da música.';
+export const FIRSTPLAY_SOURCE_OPTION_NAME = 'source';
+export const FIRSTPLAY_SOURCE_OPTION_DESCRIPTION =
+  'Plataforma usada para termos de busca. URLs mantêm a fonte original.';
+
+export const NOWPLAYING_COMMAND_NAME = 'nowplaying';
+export const NOWPLAYING_COMMAND_DESCRIPTION =
+  'Mostra a música atual com progresso, volume, repetição e filtro.';
+
+export const GRAB_COMMAND_NAME = 'grab';
+export const GRAB_COMMAND_DESCRIPTION =
+  'Envia a música atual para o seu direct message com link e metadados.';
+
+export const SEEK_COMMAND_NAME = 'seek';
+export const SEEK_COMMAND_DESCRIPTION = 'Avança a música atual até um tempo específico.';
+export const SEEK_TIME_OPTION_NAME = 'tempo';
+export const SEEK_TIME_OPTION_DESCRIPTION =
+  'Tempo no formato mm:ss, hh:mm:ss ou segundos (ex.: 1:30, 01:00:15, 90).';
+
+export const FORWARD_COMMAND_NAME = 'forward';
+export const FORWARD_COMMAND_DESCRIPTION = 'Avança a música atual em alguns segundos.';
+export const FORWARD_SECONDS_OPTION_NAME = 'segundos';
+export const FORWARD_SECONDS_OPTION_DESCRIPTION = 'Segundos para avançar (padrão: 10).';
+
+export const REWIND_COMMAND_NAME = 'rewind';
+export const REWIND_COMMAND_DESCRIPTION = 'Volta a música atual em alguns segundos.';
+export const REWIND_SECONDS_OPTION_NAME = 'segundos';
+export const REWIND_SECONDS_OPTION_DESCRIPTION = 'Segundos para voltar (padrão: 10).';
+
 export const FILTER_COMMAND_NAME = 'filter';
 export const FILTER_COMMAND_DESCRIPTION = 'Aplica ou remove um filtro de áudio na reprodução.';
 export const AUDIO_FILTER_OPTION_NAME = 'preset';
@@ -78,6 +134,12 @@ export const AUDIO_FILTER_CHOICES = Object.freeze([
   { name: 'Nightcore', value: AUDIO_FILTERS.NIGHTCORE },
   { name: 'Vaporwave', value: AUDIO_FILTERS.VAPORWAVE },
   { name: '8D', value: AUDIO_FILTERS.EIGHT_D },
+  { name: 'Karaokê', value: AUDIO_FILTERS.KARAOKE },
+  { name: 'Lo-Fi', value: AUDIO_FILTERS.LOFI },
+  { name: 'Slow Mode', value: AUDIO_FILTERS.SLOWMODE },
+  { name: 'Chipmunk', value: AUDIO_FILTERS.CHIPMUNK },
+  { name: 'Earrape', value: AUDIO_FILTERS.EARRAPE },
+  { name: 'Velocidade', value: AUDIO_FILTERS.SPEED },
 ]);
 export const AUDIO_FILTER_LABELS = Object.freeze({
   [AUDIO_FILTERS.OFF]: 'Desativado',
@@ -85,7 +147,16 @@ export const AUDIO_FILTER_LABELS = Object.freeze({
   [AUDIO_FILTERS.NIGHTCORE]: 'Nightcore',
   [AUDIO_FILTERS.VAPORWAVE]: 'Vaporwave',
   [AUDIO_FILTERS.EIGHT_D]: '8D',
+  [AUDIO_FILTERS.KARAOKE]: 'Karaokê',
+  [AUDIO_FILTERS.LOFI]: 'Lo-Fi',
+  [AUDIO_FILTERS.SLOWMODE]: 'Slow Mode',
+  [AUDIO_FILTERS.CHIPMUNK]: 'Chipmunk',
+  [AUDIO_FILTERS.EARRAPE]: 'Earrape',
+  [AUDIO_FILTERS.SPEED]: 'Velocidade',
 });
+export const AUDIO_FILTER_SPEED_OPTION_NAME = 'velocidade';
+export const AUDIO_FILTER_SPEED_OPTION_DESCRIPTION =
+  'Velocidade de reprodução entre 0,5x e 2x (padrão: 1x).';
 
 export const STATS_COMMAND_NAME = 'stats';
 export const STATS_COMMAND_DESCRIPTION = 'Mostra o diagnóstico do bot.';
@@ -205,6 +276,25 @@ export const FILTER_APPLIED_TEMPLATE = 'Filtro de áudio definido como **{filter
 export const INVALID_AUDIO_FILTER_RESPONSE = 'O filtro de áudio informado é inválido.';
 export const PREVIOUS_SONG_UNAVAILABLE_RESPONSE =
   'Não há uma música anterior na sessão para voltar.';
+export const QUEUE_SKIPPED_TO_TEMPLATE =
+  'Pulada direto para **{title}** ({count} faixa(s) descartada(s)).';
+export const NO_DUPLICATES_REMOVED_RESPONSE = 'Não há músicas repetidas nas próximas da fila.';
+export const QUEUE_DUPLICATES_REMOVED_TEMPLATE =
+  '{count} música(s) repetida(s) removida(s) das próximas da fila.';
+export const TRACK_REPLAYED_TEMPLATE = 'Reiniciando **{title}** do começo.';
+export const TRACK_INSERTED_TEMPLATE = '**{title}** adicionada no topo da fila.';
+export const GRABBED_TEMPLATE = 'A música atual foi enviada para o seu direct message.';
+export const DIRECT_MESSAGE_FAILED_RESPONSE =
+  'Não foi possível enviar a música por direct message. Verifique se suas DMs estão abertas.';
+export const INVALID_SEEK_TIME_RESPONSE =
+  'Tempo inválido. Use o formato mm:ss, hh:mm:ss ou segundos (ex.: 1:30, 01:00:15, 90).';
+export const SEEK_OUT_OF_BOUNDS_RESPONSE =
+  'O tempo informado está fora da duração da música atual.';
+export const SEEK_FAILED_RESPONSE = 'Não foi possível mover a reprodução até esse ponto.';
+export const SEEK_DONE_TEMPLATE = 'Reprodução movida para **{time}**.';
+export const SEEK_FORWARD_TEMPLATE = 'Avançado **{seconds}s** na música atual.';
+export const SEEK_REWIND_TEMPLATE = 'Voltado **{seconds}s** na música atual.';
+export const FILTER_SPEED_TEMPLATE = '{filter} em **{speed}x**.';
 export const LOOP_SET_TEMPLATE = 'Modo de repetição definido como **{mode}**.';
 export const VOLUME_SET_TEMPLATE = 'Volume definido para **{volume}%**.';
 export const JOINED_TEMPLATE = 'Conectado ao canal de voz **{channel}**.';
@@ -213,6 +303,15 @@ export const ALREADY_CONNECTED_RESPONSE = 'O bot já está conectado a este cana
 
 export const NOW_PLAYING_EMBED_TITLE = 'Tocando agora';
 export const NOW_PLAYING_FOOTER_TEMPLATE = 'Pedida por {user}.';
+export const NOW_PLAYING_PROGRESS_TEMPLATE = '{bar} {elapsed} / {duration}';
+export const NOW_PLAYING_VOLUME_FIELD_NAME = 'Volume';
+export const NOW_PLAYING_LOOP_FIELD_NAME = 'Repetição';
+export const NOW_PLAYING_FILTER_FIELD_NAME = 'Filtro';
+export const NOW_PLAYING_STATE_FIELD_NAME = 'Estado';
+export const NOW_PLAYING_PAUSED_LABEL = 'Pausado';
+export const NOW_PLAYING_PLAYING_LABEL = 'Tocando';
+export const GRAB_EMBED_TITLE = 'Música salva';
+export const GRAB_FOOTER_TEMPLATE = 'Salva por {user}.';
 
 export const QUEUE_EMPTY_RESPONSE = 'Não há músicas na fila para salvar.';
 export const QUEUE_EMBED_TITLE = 'Fila de reprodução';
@@ -336,6 +435,109 @@ export const STATS_VERSION_ENGINES = Object.freeze({
   node: 'Node',
 });
 
+// Ativação e automação da sessão (`/autoplay`, `/247`, `/sleeptimer`).
+export const AUTOPLAY_COMMAND_NAME = 'autoplay';
+export const AUTOPLAY_COMMAND_DESCRIPTION =
+  'Liga ou desliga a reprodução automática de músicas recomendadas ao fim da fila.';
+
+export const TWENTY_FOUR_SEVEN_COMMAND_NAME = '247';
+export const TWENTY_FOUR_SEVEN_COMMAND_DESCRIPTION =
+  'Liga ou desliga o modo 24/7, que mantém o bot na call sem sair por inatividade.';
+
+export const SLEEPTIMER_COMMAND_NAME = 'sleeptimer';
+export const SLEEPTIMER_COMMAND_DESCRIPTION =
+  'Encerra a reprodução depois de alguns minutos (0 cancela o temporizador).';
+export const SLEEPTIMER_MINUTES_OPTION_NAME = 'minutos';
+export const SLEEPTIMER_MINUTES_OPTION_DESCRIPTION =
+  'Minutos até encerrar; 0 cancela o temporizador ativo.';
+
+export const AUTOPLAY_ENABLED_RESPONSE = 'Reprodução automática **ativada**.';
+export const AUTOPLAY_DISABLED_RESPONSE = 'Reprodução automática **desativada**.';
+export const TWENTY_FOUR_SEVEN_ENABLED_RESPONSE =
+  'Modo **24/7 ativado**: o bot permanece na call mesmo com a fila vazia.';
+export const TWENTY_FOUR_SEVEN_DISABLED_RESPONSE = 'Modo **24/7 desativado**.';
+export const SLEEP_TIMER_SET_TEMPLATE = 'Reprodução encerra em **{minutes} minuto(s)**.';
+export const SLEEP_TIMER_CANCELLED_RESPONSE = 'Temporizador de sono cancelado.';
+export const SLEEP_TIMER_EXPIRED_RESPONSE =
+  '⏰ Temporizador de sono encerrado: reprodução parada e fila limpa.';
+export const INVALID_SLEEP_TIMER_RESPONSE =
+  'Minutos inválidos. Use um valor entre 1 e 480, ou 0 para cancelar.';
+
+// Administração por guild (`/announce`, `/restrictchannels`).
+export const ANNOUNCE_COMMAND_NAME = 'announce';
+export const ANNOUNCE_COMMAND_DESCRIPTION =
+  'Liga ou desliga o aviso automático da música que começa a tocar.';
+export const ANNOUNCE_ENABLED_OPTION_NAME = 'ativo';
+export const ANNOUNCE_ENABLED_OPTION_DESCRIPTION = 'Liga (true) ou desliga (false) os avisos.';
+export const ANNOUNCE_ENABLED_RESPONSE = 'Avisos de "tocando agora" **ativados** neste servidor.';
+export const ANNOUNCE_DISABLED_RESPONSE =
+  'Avisos de "tocando agora" **desativados** neste servidor.';
+
+export const RESTRICT_CHANNELS_COMMAND_NAME = 'restrictchannels';
+export const RESTRICT_CHANNELS_COMMAND_DESCRIPTION =
+  'Restringe os comandos de música e fila a canais de texto específicos.';
+export const RESTRICT_CHANNELS_ADD_SUBCOMMAND = 'adicionar';
+export const RESTRICT_CHANNELS_ADD_SUBCOMMAND_DESCRIPTION =
+  'Permite os comandos de música também neste canal.';
+export const RESTRICT_CHANNELS_REMOVE_SUBCOMMAND = 'remover';
+export const RESTRICT_CHANNELS_REMOVE_SUBCOMMAND_DESCRIPTION =
+  'Remove um canal da lista de canais permitidos.';
+export const RESTRICT_CHANNELS_LIST_SUBCOMMAND = 'listar';
+export const RESTRICT_CHANNELS_LIST_SUBCOMMAND_DESCRIPTION =
+  'Mostra os canais permitidos para os comandos de música.';
+export const RESTRICT_CHANNELS_CLEAR_SUBCOMMAND = 'limpar';
+export const RESTRICT_CHANNELS_CLEAR_SUBCOMMAND_DESCRIPTION =
+  'Libera os comandos de música em todos os canais.';
+export const RESTRICT_CHANNELS_CHANNEL_OPTION_NAME = 'canal';
+export const RESTRICT_CHANNELS_CHANNEL_OPTION_DESCRIPTION =
+  'Canal de texto a remover da lista (padrão: este canal).';
+
+export const RESTRICTED_CHANNEL_ADDED_TEMPLATE =
+  'Canal {channel} **adicionado** aos canais permitidos para música.';
+export const RESTRICTED_CHANNEL_REMOVED_TEMPLATE =
+  'Canal {channel} **removido** dos canais permitidos para música.';
+export const RESTRICTED_CHANNELS_CLEARED_RESPONSE =
+  'Restrição removida: os comandos de música funcionam em todos os canais.';
+export const RESTRICTED_CHANNELS_EMPTY_RESPONSE =
+  'Não há canais restritos: os comandos de música funcionam em todos os canais.';
+export const RESTRICTED_CHANNELS_LIST_EMPTY_RESPONSE =
+  'Nenhum canal permite os comandos de música no momento.';
+export const RESTRICTED_CHANNELS_EMBED_TITLE = 'Canais permitidos';
+export const RESTRICTED_CHANNELS_FOOTER_TEMPLATE =
+  '{count} canal(is) permitido(s) para os comandos de música.';
+export const RESTRICTED_CHANNELS_ITEM_TEMPLATE = '{index}. {channel}\n';
+export const UNKNOWN_CHANNEL_LABEL = 'canal desconhecido';
+export const CHANNEL_MENTION_TEMPLATE = '<#{channelId}>';
+export const INVALID_CHANNEL_RESPONSE = 'Selecione um canal de texto válido.';
+export const CHANNEL_ALREADY_RESTRICTED_RESPONSE = 'Esse canal já está na lista de permitidos.';
+export const CHANNEL_NOT_RESTRICTED_RESPONSE = 'Esse canal não está na lista de permitidos.';
+export const CHANNEL_NOT_ALLOWED_RESPONSE =
+  'Os comandos de música estão restritos a outros canais deste servidor.';
+
+// Painel de controle (`/musicpanel`) com botões.
+export const MUSICPANEL_COMMAND_NAME = 'musicpanel';
+export const MUSICPANEL_COMMAND_DESCRIPTION =
+  'Publica o painel do player com botões de pausar, pular, parar, repetir e embaralhar.';
+export const PANEL_EMBED_TITLE = 'Central de música';
+export const PANEL_EMPTY_DESCRIPTION =
+  'Nenhuma música tocando. Use **/play** para começar uma sessão neste canal.';
+export const PANEL_FOOTER_TEXT = 'Use os botões para controlar a sessão.';
+export const PANEL_BUTTON_PAUSE_LABEL = 'Pausar';
+export const PANEL_BUTTON_RESUME_LABEL = 'Retomar';
+export const PANEL_BUTTON_SKIP_LABEL = 'Pular';
+export const PANEL_BUTTON_STOP_LABEL = 'Parar';
+export const PANEL_BUTTON_LOOP_LABEL = 'Repetir';
+export const PANEL_BUTTON_SHUFFLE_LABEL = 'Embaralhar';
+export const PANEL_BUTTON_LABELS = Object.freeze({
+  [PANEL_ACTION_SKIP]: PANEL_BUTTON_SKIP_LABEL,
+  [PANEL_ACTION_STOP]: PANEL_BUTTON_STOP_LABEL,
+  [PANEL_ACTION_LOOP]: PANEL_BUTTON_LOOP_LABEL,
+  [PANEL_ACTION_SHUFFLE]: PANEL_BUTTON_SHUFFLE_LABEL,
+});
+export const QUEUE_EMPTY_FIELD_NAME = 'Na fila';
+export const PANEL_OWNER_RESPONSE = 'Apenas quem abriu o painel pode usar estes botões.';
+export const PANEL_NO_SESSION_RESPONSE = 'Não há uma sessão de música ativa neste servidor.';
+
 export const HELP_CATEGORY_LABELS = Object.freeze({
   music: 'Música',
   queue: 'Fila',
@@ -368,9 +570,24 @@ export const HELP_COMMAND_CATEGORIES = Object.freeze({
   [QUEUE_SHUFFLE_COMMAND_NAME]: 'queue',
   [QUEUE_MOVE_COMMAND_NAME]: 'queue',
   [QUEUE_PREVIOUS_COMMAND_NAME]: 'queue',
+  [QUEUE_SKIPTO_COMMAND_NAME]: 'queue',
+  [QUEUE_REMOVEDUPS_COMMAND_NAME]: 'queue',
+  [REPLAY_COMMAND_NAME]: 'music',
+  [FIRSTPLAY_COMMAND_NAME]: 'music',
+  [NOWPLAYING_COMMAND_NAME]: 'music',
+  [GRAB_COMMAND_NAME]: 'music',
+  [SEEK_COMMAND_NAME]: 'music',
+  [FORWARD_COMMAND_NAME]: 'music',
+  [REWIND_COMMAND_NAME]: 'music',
+  [AUTOPLAY_COMMAND_NAME]: 'music',
+  [MUSICPANEL_COMMAND_NAME]: 'music',
+  [SLEEPTIMER_COMMAND_NAME]: 'music',
   [HISTORY_COMMAND_NAME]: 'queue',
   [PLAYLIST_COMMAND_NAME]: 'queue',
   [SETTINGS_COMMAND_NAME]: 'admin',
+  [TWENTY_FOUR_SEVEN_COMMAND_NAME]: 'admin',
+  [ANNOUNCE_COMMAND_NAME]: 'admin',
+  [RESTRICT_CHANNELS_COMMAND_NAME]: 'admin',
   [STATS_COMMAND_NAME]: 'developer',
   [PING_COMMAND_NAME]: 'utility',
   [HELP_COMMAND_NAME]: 'utility',
@@ -389,7 +606,15 @@ export const VALIDATION_RESPONSES = Object.freeze({
   [ERROR_CODES.INVALID_VOLUME]: INVALID_VOLUME_RESPONSE,
   [ERROR_CODES.INVALID_AUDIO_FILTER]: INVALID_AUDIO_FILTER_RESPONSE,
   [ERROR_CODES.PREVIOUS_SONG_UNAVAILABLE]: PREVIOUS_SONG_UNAVAILABLE_RESPONSE,
+  [ERROR_CODES.SEEK_FAILED]: SEEK_FAILED_RESPONSE,
+  [ERROR_CODES.DIRECT_MESSAGE_FAILED]: DIRECT_MESSAGE_FAILED_RESPONSE,
   [ERROR_CODES.INVALID_PLAYLIST_NAME]: INVALID_PLAYLIST_NAME_RESPONSE,
   [ERROR_CODES.INVALID_IDLE_TIMEOUT]: INVALID_IDLE_TIMEOUT_RESPONSE,
+  [ERROR_CODES.INVALID_SLEEP_TIMER]: INVALID_SLEEP_TIMER_RESPONSE,
+  [ERROR_CODES.INVALID_CHANNEL]: INVALID_CHANNEL_RESPONSE,
+  [ERROR_CODES.CHANNEL_ALREADY_RESTRICTED]: CHANNEL_ALREADY_RESTRICTED_RESPONSE,
+  [ERROR_CODES.CHANNEL_NOT_RESTRICTED]: CHANNEL_NOT_RESTRICTED_RESPONSE,
+  [ERROR_CODES.RESTRICTED_CHANNELS_EMPTY]: RESTRICTED_CHANNELS_EMPTY_RESPONSE,
+  [ERROR_CODES.CHANNEL_NOT_ALLOWED]: CHANNEL_NOT_ALLOWED_RESPONSE,
   [ERROR_CODES.ADMIN_PERMISSION]: ADMIN_PERMISSION_RESPONSE,
 });

@@ -1,5 +1,11 @@
 import { LOOP_MODES, MAX_QUEUE_SIZE } from '../constants/settings.js';
 
+function getSongKey(song) {
+  const url = typeof song?.url === 'string' ? song.url.trim() : '';
+
+  return url !== '' ? `url:${url}` : `id:${song?.id ?? ''}`;
+}
+
 export class Queue {
   // Faixas já iniciadas: a última entrada é sempre a música atual. Antes da
   // primeira reprodução só existe `#pending`, a faixa selecionada por `next()`.
@@ -31,6 +37,74 @@ export class Queue {
     }
 
     return added;
+  }
+
+  // Entra no topo das próximas: é a vez logo depois da faixa atual, sem
+  // interromper o que já está tocando.
+  unshift(song) {
+    if (this.isFull()) {
+      return this.size();
+    }
+
+    this.#upcoming.unshift(song);
+
+    return this.size();
+  }
+
+  // A assinatura identifica a mesma música em outra entrada: a URL é a
+  // identidade estável do áudio e o id cobre fontes sem URL.
+  removeDuplicates() {
+    const seen = new Set();
+    const unique = [];
+
+    for (const song of this.#upcoming) {
+      const key = getSongKey(song);
+
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+      unique.push(song);
+    }
+
+    const removed = this.#upcoming.length - unique.length;
+
+    this.#upcoming = unique;
+
+    return removed;
+  }
+
+  // `position` é base-1 e conta a faixa atual: 1 repete a atual, 2 toca a
+  // primeira das próximas. As próximas anteriores são descartadas e a faixa
+  // alvo vira a pendente, tocada sem passar pela seleção automática.
+  skipTo(position) {
+    if (!Number.isInteger(position) || position < 1) {
+      return null;
+    }
+
+    const current = this.#current();
+
+    if (current === null) {
+      return null;
+    }
+
+    if (position === 1) {
+      this.#pending = current;
+
+      return current;
+    }
+
+    const index = position - 2;
+
+    if (index >= this.#upcoming.length) {
+      return null;
+    }
+
+    this.#upcoming.splice(0, index);
+    this.#pending = this.#upcoming.shift() ?? null;
+
+    return this.#pending;
   }
 
   // A comparação é pela própria faixa: a mesma música pode estar na fila e no

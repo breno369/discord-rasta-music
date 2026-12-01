@@ -3,6 +3,7 @@ const guilds = new Map();
 export class Guild {
   #player = null;
   #textChannelId = null;
+  #session = null;
 
   constructor({ id, name = '', settings = {} }) {
     this.id = id;
@@ -19,6 +20,18 @@ export class Guild {
 
   getPlayer() {
     return this.#player;
+  }
+
+  // Estado da sessão que os eventos do Player precisam consultar (autoplay,
+  // avisos, painel): vive na Guild e não no Player, que não conhece Discord.
+  setSession(session) {
+    this.#session = session;
+
+    return this;
+  }
+
+  getSession() {
+    return this.#session;
   }
 
   // Último canal de texto da sessão: usado para avisos de reprodução sem que

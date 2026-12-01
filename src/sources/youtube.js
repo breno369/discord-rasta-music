@@ -177,6 +177,29 @@ export async function searchMany(query, requestedBy = null, limit = SEARCH_RESUL
   return getCandidates(query, requestedBy, limit);
 }
 
+const TITLE_NORMALIZE_PATTERN = /[^a-z0-9]+/g;
+
+function normalizeTitle(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(TITLE_NORMALIZE_PATTERN, ' ')
+    .trim();
+}
+
+// Autoplay: a primeira recomendação cujo título não casa com nenhum título
+// recente da sessão; um título vazio nunca é recomendado.
+export function pickRecommendation(candidates, recentTitles = []) {
+  const excluded = recentTitles.map(normalizeTitle).filter((title) => title !== '');
+
+  return (
+    candidates.find((candidate) => {
+      const title = normalizeTitle(candidate?.title);
+
+      return title !== '' && !excluded.some((recent) => recent.includes(title));
+    }) ?? null
+  );
+}
+
 export async function search(query, requestedBy = null) {
   const candidates = await getCandidates(query, requestedBy, SEARCH_RESULTS_LIMIT);
 

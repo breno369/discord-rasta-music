@@ -127,45 +127,68 @@ describe('playlists storage', () => {
 
 describe('settings storage', () => {
   const guildId = 'guild-settings';
+  const defaults = {
+    defaultVolume: DEFAULT_VOLUME,
+    idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
+    twentyFourSeven: false,
+    autoplay: false,
+    announceNowPlaying: true,
+    allowedTextChannelIds: [],
+  };
 
   beforeEach(async () => {
     await settingsStorage.remove(guildId);
   });
 
   it('usa os valores padrão quando não há nada salvo', async () => {
-    assert.deepEqual(await settingsStorage.load(guildId), {
-      defaultVolume: DEFAULT_VOLUME,
-      idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
-    });
+    assert.deepEqual(await settingsStorage.load(guildId), defaults);
   });
 
   it('ignora valores inválidos do arquivo', async () => {
-    await writeGuildFile('settings', guildId, { defaultVolume: 'alto', idleTimeoutMs: 1.5 });
+    await writeGuildFile('settings', guildId, {
+      defaultVolume: 'alto',
+      idleTimeoutMs: 1.5,
+      twentyFourSeven: 'sim',
+      autoplay: 1,
+      announceNowPlaying: null,
+      allowedTextChannelIds: ['ok', '', 7, 'ok'],
+    });
 
     assert.deepEqual(await settingsStorage.load(guildId), {
-      defaultVolume: DEFAULT_VOLUME,
-      idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
+      ...defaults,
+      allowedTextChannelIds: ['ok'],
     });
   });
 
   it('atualiza apenas os campos informados', async () => {
     await settingsStorage.update(guildId, { defaultVolume: 60 });
 
-    assert.deepEqual(await settingsStorage.load(guildId), {
-      defaultVolume: 60,
-      idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
-    });
+    assert.deepEqual(await settingsStorage.load(guildId), { ...defaults, defaultVolume: 60 });
 
     const updated = await settingsStorage.update(guildId, { idleTimeoutMs: 60_000 });
 
-    assert.deepEqual(updated, { defaultVolume: 60, idleTimeoutMs: 60_000 });
+    assert.deepEqual(updated, { ...defaults, defaultVolume: 60, idleTimeoutMs: 60_000 });
   });
 
   it('persiste as configurações no arquivo da guild', async () => {
-    await settingsStorage.save(guildId, { defaultVolume: 30, idleTimeoutMs: 90_000 });
+    await settingsStorage.save(guildId, {
+      defaultVolume: 30,
+      idleTimeoutMs: 90_000,
+      twentyFourSeven: true,
+      autoplay: true,
+      announceNowPlaying: false,
+      allowedTextChannelIds: ['channel-1'],
+    });
 
     const stored = await readGuildFile('settings', guildId, null);
 
-    assert.deepEqual(stored, { defaultVolume: 30, idleTimeoutMs: 90_000 });
+    assert.deepEqual(stored, {
+      defaultVolume: 30,
+      idleTimeoutMs: 90_000,
+      twentyFourSeven: true,
+      autoplay: true,
+      announceNowPlaying: false,
+      allowedTextChannelIds: ['channel-1'],
+    });
   });
 });

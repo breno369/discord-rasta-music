@@ -151,6 +151,11 @@ export function searchRecords(query, source = SOURCES.YOUTUBE, requestedBy = nul
   return getProvider(source).searchRecords(query, requestedBy, limit);
 }
 
+// Recomendação do autoplay: sempre no YouTube e nunca repetindo o histórico.
+export function pickRecommendation(candidates, recentTitles = []) {
+  return youtube.pickRecommendation(candidates, recentTitles);
+}
+
 function supportsSearch(source) {
   return typeof getProvider(source)?.searchMany === 'function';
 }

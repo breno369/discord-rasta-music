@@ -14,18 +14,23 @@ import {
 import {
   DEFAULT_AUDIO_FILTER,
   DEFAULT_IDLE_TIMEOUT_MS,
+  DEFAULT_PLAYBACK_SPEED,
   DEFAULT_VOLUME,
   LOOP_MODES,
+  MILLISECONDS_PER_SECOND,
   PLAYBACK_MAX_CONSECUTIVE_FAILURES,
   PLAYBACK_START_TIMEOUT_MS,
   PLAYER_EVENTS,
   PLAYER_STATES,
+  QUEUE_EMPTY_REASON_FINISHED,
+  QUEUE_EMPTY_REASON_STOPPED,
 } from '../constants/settings.js';
 import { logger } from '../utils/logger.js';
+import { roundSeconds } from '../utils/time.js';
 import { getConnection } from '../voice/state.js';
 import { subscribe, unsubscribe } from './connection.js';
 import { createAudioStreamResource } from './dispatcher.js';
-import { applyVolume, normalizeAudioFilter } from './filters.js';
+import { applyVolume, normalizeAudioFilter, normalizePlaybackSpeed } from './filters.js';
 import { createQueue } from './queue.js';
 import { clampVolume } from './volume.js';
 
@@ -39,13 +44,18 @@ export class Player extends EventEmitter {
   #guildId;
   #resolveStream;
   #onExpire;
+  #shouldExpire;
   #audioPlayer;
   #queue;
   #state;
   #volume;
   #filter;
+  #speed;
+  #seekSeconds;
+  #positionMs;
   #idleTimeoutMs;
   #resource;
+  #tracker;
   #subscription;
   #idleTimer;
   #ignoreIdle;
@@ -57,11 +67,13 @@ export class Player extends EventEmitter {
   #startedSong;
   #queueEmptyEmitted;
   #destroyedEmitted;
+  #userStopped;
 
   constructor({
     guildId,
     resolveStream,
     onExpire,
+    shouldExpire = () => true,
     volume = DEFAULT_VOLUME,
     idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
   }) {
@@ -69,13 +81,21 @@ export class Player extends EventEmitter {
     this.#guildId = guildId;
     this.#resolveStream = resolveStream;
     this.#onExpire = onExpire;
+    // A expiração por inatividade é decidida no construtor da sessão: o modo
+    // 24/7 consulta a configuração da guild antes de desconectar.
+    this.#shouldExpire = shouldExpire;
     this.#audioPlayer = createAudioPlayer();
     this.#queue = createQueue();
     this.#state = PLAYER_STATES.IDLE;
     this.#volume = clampVolume(volume);
     this.#filter = DEFAULT_AUDIO_FILTER;
+    this.#speed = DEFAULT_PLAYBACK_SPEED;
+    // Ponto de início da leitura da faixa atual; zero até um seek acontecer.
+    this.#seekSeconds = 0;
+    this.#positionMs = 0;
     this.#idleTimeoutMs = idleTimeoutMs;
     this.#resource = null;
+    this.#tracker = null;
     this.#subscription = null;
     this.#idleTimer = null;
     this.#ignoreIdle = false;
@@ -87,6 +107,7 @@ export class Player extends EventEmitter {
     this.#startedSong = null;
     this.#queueEmptyEmitted = false;
     this.#destroyedEmitted = false;
+    this.#userStopped = false;
 
     this.#audioPlayer.on('stateChange', (_previous, current) => {
       if (current.status === AudioPlayerStatus.Idle) {
@@ -127,8 +148,17 @@ export class Player extends EventEmitter {
 
     try {
       // O filtro isola a cadeia `-af` por faixa; trocar o preset reinicia o
-      // FFmpeg da música atual para aplicar o novo processamento.
-      resource = createAudioStreamResource(audioInput, this.#volume, this.#filter);
+      // FFmpeg da música atual para aplicar o novo processamento. O seek é o
+      // ponto de partida da leitura e a posição é medida a partir dele.
+      const { resource: created, tracker } = createAudioStreamResource(
+        audioInput,
+        this.#volume,
+        this.#filter,
+        { seekSeconds: this.#seekSeconds, speed: this.#speed },
+      );
+
+      resource = created;
+      this.#positionMs = this.#seekSeconds * MILLISECONDS_PER_SECOND;
 
       const subscription = subscribe(connection, this.#audioPlayer);
 
@@ -137,6 +167,7 @@ export class Player extends EventEmitter {
       }
 
       this.#resource = resource;
+      this.#tracker = tracker;
       this.#subscription = subscription;
 
       const playing = this.#waitForPlaying();
@@ -203,7 +234,21 @@ export class Player extends EventEmitter {
     void this.#beginAdvance();
   }
 
-  stop() {
+  // `stopUserInitiated` diferencia o `/stop` (encerra a sessão) de um stop
+  // interno (troca de filtro/seek): o autoplay só completa a fila quando ela
+  // termina sozinha, nunca depois de um comando de parada.
+  stopUserInitiated() {
+    this.stop({ userInitiated: true });
+  }
+
+  // Passa a tratar o próximo fim de fila como natural: remover um player 24/7
+  // porque a fila acabou não pode ser confundido com um `/stop` do usuário.
+  resetUserStop() {
+    this.#userStopped = false;
+  }
+
+  stop({ userInitiated = false } = {}) {
+    this.#userStopped = userInitiated;
     this.#generation += 1;
     this.#playToken += 1;
     this.#advanceRequested = false;
@@ -229,6 +274,7 @@ export class Player extends EventEmitter {
         this.#audioPlayer.removeAllListeners();
         this.#queue.clear();
         this.#resource = null;
+        this.#tracker = null;
       } finally {
         this.#setState(PLAYER_STATES.DESTROYED);
         this.#emitDestroyed();
@@ -252,19 +298,77 @@ export class Player extends EventEmitter {
   }
 
   // O preset de áudio vale para a faixa atual e para as próximas; quando há uma
-  // faixa tocando, o recurso é recriado para aplicar o novo processamento.
-  setFilter(filter) {
+  // faixa tocando, o recurso é recriado para aplicar o novo processamento. A
+  // velocidade opcional é combinada com o preset (0.5x–2.0x).
+  setFilter(filter, { speed = DEFAULT_PLAYBACK_SPEED } = {}) {
     this.#filter = normalizeAudioFilter(filter);
+    this.#speed = normalizePlaybackSpeed(speed ?? DEFAULT_PLAYBACK_SPEED);
 
     if (this.#hasCurrent()) {
       void this.#restart({ replay: false });
     }
 
-    return this.#filter;
+    return { filter: this.#filter, speed: this.#speed };
   }
 
   getFilter() {
     return this.#filter;
+  }
+
+  getSpeed() {
+    return this.#speed;
+  }
+
+  // Reinicia a leitura da faixa atual no ponto absoluto pedido, mantendo o
+  // preset e a velocidade: só o FFmpeg recomeça, a fila não se move.
+  seek(seconds) {
+    const seekSeconds = Number(seconds);
+
+    if (!Number.isFinite(seekSeconds) || seekSeconds < 0) {
+      return false;
+    }
+
+    if (!this.#hasCurrent()) {
+      return false;
+    }
+
+    this.#seekSeconds = roundSeconds(seekSeconds, 3);
+    this.#positionMs = this.#seekSeconds * MILLISECONDS_PER_SECOND;
+
+    void this.#restart({ replay: false });
+
+    return true;
+  }
+
+  // Posição da faixa atual em milissegundos: o ponto de partida do seek mais o
+  // áudio já consumido pelo recurso.
+  getPlaybackPositionMs() {
+    if (this.#tracker) {
+      // O áudio consumido desde a última leitura é somado antes de devolver.
+      this.#tracker.sync(this.#resource);
+
+      return this.#tracker.getPositionMs();
+    }
+
+    return this.#positionMs;
+  }
+
+  // Recarrega a faixa atual do zero, descartando qualquer seek anterior.
+  replay() {
+    const song = this.#queue.getCurrent();
+
+    if (!song) {
+      return null;
+    }
+
+    this.#seekSeconds = 0;
+    this.#positionMs = 0;
+
+    if (this.#hasCurrent()) {
+      void this.#restart({ replay: true });
+    }
+
+    return song;
   }
 
   // Recoloca a faixa anterior no topo da fila e a reproduz, mantendo a faixa
@@ -333,6 +437,13 @@ export class Player extends EventEmitter {
 
   // Os eventos só informam o que aconteceu; nenhum listener é obrigatório.
   #emitStarted(song) {
+    // Só uma faixa nova zera o seek: uma faixa que começa inicia do zero, mas
+    // reiniciar a atual (filtro) ou repeti-la no loop mantém o ponto atual.
+    if (this.#startedSong !== song) {
+      this.#seekSeconds = 0;
+      this.#positionMs = 0;
+    }
+
     this.#startedSong = song;
     this.#queueEmptyEmitted = false;
     // Histórico da sessão alimentado pela reprodução real: o loop de fila e o
@@ -366,7 +477,18 @@ export class Player extends EventEmitter {
     }
 
     this.#queueEmptyEmitted = true;
-    this.emit(PLAYER_EVENTS.QUEUE_EMPTY, { guildId: this.#guildId, emptiedAt: new Date() });
+    // O flag é lido pela sessão ao enfileirar recomendações; um `/skip` no
+    // limite da fila marca o stop antes da seleção automática falhar.
+    const userStopped = this.#userStopped;
+    const reason = userStopped ? QUEUE_EMPTY_REASON_STOPPED : QUEUE_EMPTY_REASON_FINISHED;
+
+    this.#userStopped = false;
+    this.emit(PLAYER_EVENTS.QUEUE_EMPTY, {
+      guildId: this.#guildId,
+      // `/stop` (e o fim pedido pelo `/sleeptimer`) não é fim natural da fila.
+      reason,
+      emptiedAt: new Date(),
+    });
   }
 
   #emitDestroyed() {
@@ -630,6 +752,12 @@ export class Player extends EventEmitter {
       return;
     }
 
+    if (!this.#shouldExpire()) {
+      // 24/7: a conexão é mantida e o timer é rearmado sem derrubar a sessão.
+      this.#startIdleTimer();
+      return;
+    }
+
     logger.info({ guildId: this.#guildId }, 'Player idle timeout reached.');
     await this.#onExpire();
   }
@@ -652,6 +780,7 @@ export class Player extends EventEmitter {
     const resource = this.#resource;
 
     this.#resource = null;
+    this.#tracker = null;
     resource?.playStream?.destroy();
   }
 
@@ -662,6 +791,7 @@ export class Player extends EventEmitter {
 
     if (this.#resource === resource) {
       this.#resource = null;
+      this.#tracker = null;
     }
 
     resource.playStream?.destroy();

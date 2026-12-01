@@ -6,6 +6,45 @@ O formato segue as recomendações do [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+### Added
+
+- Adicionado o comando `/skipto` para pular direto para uma posição da fila, descartando as próximas anteriores.
+- Adicionado o comando `/removedups` para remover das próximas as músicas repetidas, comparadas pela URL e, na ausência dela, pelo `id`.
+- Adicionado o comando `/replay` para reiniciar a música atual do começo.
+- Adicionado o comando `/firstplay` para inserir uma música no topo da fila com `query` e `source`.
+- Adicionado o comando `/nowplaying` com barra de progresso `elapsed/duration`, volume, repetição, filtro, velocidade e estado da reprodução.
+- Adicionado o comando `/grab` para enviar a música atual por direct message, tratando DMs bloqueadas.
+- Adicionados os comandos `/seek` (`mm:ss`, `hh:mm:ss` ou segundos), `/forward` e `/rewind` (segundos opcionais, padrão `10`).
+- Adicionados os presets de áudio `karaoke`, `lofi`, `slowmode`, `chipmunk` e `earrape`, além de `speed` com velocidade entre `0.5x` e `2.0x`.
+- Adicionada a opção numérica `velocidade` ao `/filter`, combinável com qualquer preset.
+- Adicionada a busca por entrada do FFmpeg (`-ss` antes de `-i`) e o rastreamento da posição de reprodução em `Player.getPlaybackPositionMs()`.
+- Adicionado o parser de tempo `parseSeekTime()` e o gerador de barra de progresso em `src/utils/time.js`.
+- Adicionado o comando `/autoplay` para completar a fila com uma recomendação do YouTube (`<artista/título> mix`, sem repetir o histórico recente) quando a fila termina naturalmente.
+- Adicionado o comando administrativo `/247` para manter o bot na call sem o timer de inatividade.
+- Adicionado o comando `/sleeptimer` (`minutos` de `1` a `480`; `0` cancela) que encerra a reprodução no horário pedido.
+- Adicionado o comando administrativo `/announce` (`ativo`) para ligar ou desligar o embed automático de "tocando agora".
+- Adicionado o comando administrativo `/restrictchannels` (`adicionar`, `remover`, `listar`, `limpar`) para restringir os comandos de música e fila a canais de texto específicos.
+- Adicionado o comando `/musicpanel` com os botões de pausar/retomar, pular, parar, repetir e embaralhar, atualizados via `interaction.update()`.
+- Adicionadas as configurações por guild `twentyFourSeven`, `autoplay`, `announceNowPlaying` e `allowedTextChannelIds` em `src/storage/settings.js`.
+
+### Changed
+
+- O listener de fila vazia passa a distinguir o fim natural da fila de um `/stop`, para o autoplay não reabrir uma sessão encerrada por comando.
+- Os botões do `/musicpanel` reutilizam as operações da sessão e só aceitam os cliques de quem abriu o painel.
+
+### Changed
+
+- Aplicado o filtro imediatamente na posição atual da faixa, sem voltar a música para o começo.
+- Exibido o rótulo do filtro com o multiplicador de velocidade quando diferente de `1x`.
+- Visibilizados `/skipto`, `/removedups`, `/replay`, `/firstplay`, `/nowplaying`, `/grab`, `/seek`, `/forward` e `/rewind` no `/help`.
+
+### Fixed
+
+- Corrigida a leitura de `velocidade` em `/filter`, usando `getNumber('velocidade')` em vez de `getInteger` (opção numérica / tipo `10` do Discord).
+- Corrigido o `/autoplay` em `QUEUE_EMPTY`: a última faixa tocada é guardada na sessão (com fallback para o último item do histórico) e `buildRecommendationQuery(song)` retorna `null` sem lançar `TypeError` quando não há faixa de referência.
+- Corrigido `/restrictchannels`: em `adicionar`, `canal` omitido usa `interaction.channel` (validando `isTextBased()`); em `listar`, lista vazia responde com mensagem efêmera informativa em vez de lançar `RESTRICTED_CHANNELS_EMPTY` no `logger.error`.
+- Corrigido o fecho intencional do FFmpeg (`intentionalClose`/`destroyed`), eliminando `ERROR FFmpeg process failed (SIGKILL)` em `/seek`, `/forward`, `/rewind`, `/filter` e `/skipto`; `Player.getPlaybackPositionMs()` soma o tempo real decorrido do recurso atual (`playbackDuration`) ao `seekSeconds` base sem consumir o stream.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

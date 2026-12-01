@@ -3,37 +3,85 @@ import { MessageFlags } from 'discord.js';
 import { Player } from '../audio/player.js';
 import {
   AUDIO_FILTER_OPTION_NAME,
+  AUDIO_FILTER_SPEED_OPTION_NAME,
+  ANNOUNCE_ENABLED_OPTION_NAME,
+  AUTOPLAY_ENABLED_RESPONSE,
+  AUTOPLAY_DISABLED_RESPONSE,
+  ANNOUNCE_DISABLED_RESPONSE,
+  ANNOUNCE_ENABLED_RESPONSE,
+  CHANNEL_MENTION_TEMPLATE,
   COMMAND_FAILURE_RESPONSE,
+  FIRSTPLAY_QUERY_OPTION_NAME,
+  FIRSTPLAY_SOURCE_OPTION_NAME,
+  FORWARD_SECONDS_OPTION_NAME,
   INVALID_QUEUE_POSITION_RESPONSE,
   INVALID_STATE_RESPONSE,
   LOOP_MODE_OPTION_NAME,
   NO_ACTIVE_PLAYER_RESPONSE,
   NO_CURRENT_SONG_RESPONSE,
+  PANEL_EMPTY_DESCRIPTION,
+  PANEL_NO_SESSION_RESPONSE,
   PLAY_QUERY_OPTION_NAME,
   PLAY_SOURCE_OPTION_NAME,
   QUEUE_EMPTY_RESPONSE,
   QUEUE_MOVE_FROM_OPTION_NAME,
   QUEUE_MOVE_TO_OPTION_NAME,
   QUEUE_POSITION_OPTION_NAME,
+  QUEUE_SKIPTO_POSITION_OPTION_NAME,
+  REWIND_SECONDS_OPTION_NAME,
   SEARCH_QUERY_OPTION_NAME,
   SEARCH_RESULT_OPTION_VALUE,
   SEARCH_SOURCE_OPTION_NAME,
+  SEEK_TIME_OPTION_NAME,
+  SLEEP_TIMER_EXPIRED_RESPONSE,
+  SLEEPTIMER_MINUTES_OPTION_NAME,
+  TWENTY_FOUR_SEVEN_DISABLED_RESPONSE,
+  TWENTY_FOUR_SEVEN_ENABLED_RESPONSE,
   VOLUME_LEVEL_OPTION_NAME,
 } from '../constants/commands.js';
 import {
   AUDIO_FILTER_APPLIED_INFO,
+  AUTOPLAY_NO_RECOMMENDATION_WARNING,
+  AUTOPLAY_QUEUED_INFO,
+  AUTOPLAY_TOGGLED_INFO,
+  CHANNEL_ALREADY_RESTRICTED_ERROR,
+  CHANNEL_NOT_ALLOWED_ERROR,
+  CHANNEL_NOT_RESTRICTED_ERROR,
+  DIRECT_MESSAGE_FAILED_ERROR,
+  DIRECT_MESSAGE_SENT_INFO,
   GUILD_SESSION_DESTROYED_INFO,
+  GUILD_SETTINGS_UNAVAILABLE_WARNING,
+  IDLE_EXPIRY_AUTOLEAVE_SKIPPED_INFO,
+  INVALID_AUDIO_FILTER_ERROR,
+  INVALID_CHANNEL_ERROR,
   INVALID_IDLE_TIMEOUT_ERROR,
   INVALID_PLAYLIST_NAME_ERROR,
   INVALID_QUEUE_POSITION_ERROR,
+  INVALID_SEEK_TIME_ERROR,
   NO_RESULTS_ERROR,
   NOW_PLAYING_CHANNEL_UNAVAILABLE_WARNING,
   NOW_PLAYING_SEND_FAILED_WARNING,
+  PANEL_SEND_FAILED_WARNING,
   PLAYBACK_ERROR,
   PLAYER_EVENT_HANDLER_FAILED_ERROR,
   PLAYLIST_NOT_FOUND_ERROR,
   PREVIOUS_SONG_UNAVAILABLE_ERROR,
+  QUEUE_DUPLICATES_REMOVED_INFO,
   QUEUE_FULL_ERROR,
+  QUEUE_SKIPPED_TO_INFO,
+  RESTRICTED_CHANNELS_EMPTY_ERROR,
+  RESTRICTED_CHANNELS_LOAD_FAILED_WARNING,
+  RESTRICTED_CHANNELS_UPDATED_INFO,
+  SEEK_APPLIED_INFO,
+  SEEK_FAILED_ERROR,
+  SEEK_OUT_OF_BOUNDS_ERROR,
+  SLEEP_TIMER_CANCELLED_INFO,
+  SLEEP_TIMER_EXPIRED_INFO,
+  SLEEP_TIMER_SCHEDULED_INFO,
+  TRACK_INSERTED_INFO,
+  TRACK_REPLAYED_INFO,
+  TWENTY_FOUR_SEVEN_TOGGLED_INFO,
+  ANNOUNCE_TOGGLED_INFO,
   SEARCH_SELECTION_FAILED_ERROR,
   SOURCE_RESOLUTION_ERROR,
   STREAM_RESOLUTION_ERROR,
@@ -41,19 +89,41 @@ import {
   VOICE_CONNECTION_ERROR,
 } from '../constants/errors.js';
 import {
+  AUDIO_FILTERS,
+  AUTOPLAY_CANDIDATE_LIMIT,
+  AUTOPLAY_QUERY_TEMPLATE,
+  AUTOPLAY_SESSION_HISTORY_DEPTH,
+  DEFAULT_ANNOUNCE_NOW_PLAYING,
+  DEFAULT_AUTOPLAY,
   DEFAULT_IDLE_TIMEOUT_MS,
+  DEFAULT_PLAYBACK_SPEED,
+  DEFAULT_TWENTY_FOUR_SEVEN,
   DEFAULT_VOLUME,
+  DEFAULT_SEEK_SECONDS,
   ERROR_CODES,
+  LOOP_MODES,
   MAX_HISTORY_ITEMS,
   MAX_IDLE_TIMEOUT_MS,
+  MAX_PLAYBACK_SPEED,
+  MILLISECONDS_PER_MINUTE,
+  MILLISECONDS_PER_SECOND,
   MIN_IDLE_TIMEOUT_MS,
+  MIN_PLAYBACK_SPEED,
   MIN_SHUFFLE_TRACKS,
+  MIN_SEEK_TOLERANCE_MS,
+  PANEL_ACTION_LOOP,
+  PANEL_ACTION_PAUSE_RESUME,
+  PANEL_ACTION_SHUFFLE,
+  PANEL_ACTION_SKIP,
+  PANEL_ACTION_STOP,
   PLAYER_EVENTS,
   PLAYER_STATES,
   QUEUE_DISPLAY_LIMIT,
+  QUEUE_EMPTY_REASON_FINISHED,
   RESULT_CODES,
   SEARCH_MENU_TIMEOUT_MS,
   SEARCH_RESULTS_LIMIT,
+  SLEEP_TIMER_OFF_MINUTES,
   SOURCE_AUTO,
   SOURCES,
 } from '../constants/settings.js';
@@ -62,18 +132,23 @@ import { destroyGuild, ensureGuild, getGuild, getGuildChannelId } from '../model
 import { Song } from '../models/song.js';
 import {
   detectSource,
+  pickRecommendation,
   resolveInput,
   resolveSearchSource,
+  searchMany,
   searchRecords,
 } from '../sources/index.js';
 import * as settingsStorage from '../storage/settings.js';
 import { logger } from '../utils/logger.js';
+import { formatSeekTime, parseSeekTime } from '../utils/time.js';
 import { validateVoiceChannel, validateVoiceState } from '../validators/channel.js';
 import {
+  ValidationError,
   validateAudioFilter,
   validateLoopMode,
   validateQuery,
   validateQueuePosition,
+  validateSleepTimer,
   validateUpcomingCount,
   validateVolumeLevel,
 } from '../validators/command.js';
@@ -85,13 +160,21 @@ import { guard } from './session-failure.js';
 import { connect } from '../voice/join.js';
 import { disconnect as disconnectVoice } from '../voice/leave.js';
 import { getVoiceChannelId } from '../voice/state.js';
-import { buildNowPlayingEmbed } from '../commands/music/response.js';
+import {
+  buildGrabEmbed,
+  buildMusicPanelPayload,
+  buildNowPlayingEmbed,
+} from '../commands/music/response.js';
+import { normalizePlaybackSpeed } from '../audio/filters.js';
 import * as historyService from './history-service.js';
 import * as playlistService from './playlist-service.js';
 import * as queueService from './queue-service.js';
+import { formatTemplate } from '../utils/format.js';
 
 const playLocks = new Map();
 const pendingSelections = new Map();
+// `setTimeout` por guild do `/sleeptimer`; removido no fim da sessão.
+const sleepTimers = new Map();
 
 function withGuildLock(guildId, operation) {
   const pending = playLocks.get(guildId) ?? Promise.resolve();
@@ -167,12 +250,23 @@ async function resolveStream(song) {
   }
 }
 
+function getSettingsDefaults() {
+  return {
+    defaultVolume: DEFAULT_VOLUME,
+    idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
+    twentyFourSeven: DEFAULT_TWENTY_FOUR_SEVEN,
+    autoplay: DEFAULT_AUTOPLAY,
+    announceNowPlaying: DEFAULT_ANNOUNCE_NOW_PLAYING,
+    allowedTextChannelIds: [],
+  };
+}
+
 async function getGuildSettings(guildId) {
   try {
     return await settingsStorage.load(guildId);
   } catch (error) {
-    logger.error({ err: error, guildId }, 'Failed to load guild settings.');
-    return { defaultVolume: DEFAULT_VOLUME, idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS };
+    logger.error({ err: error, guildId }, GUILD_SETTINGS_UNAVAILABLE_WARNING);
+    return getSettingsDefaults();
   }
 }
 
@@ -214,17 +308,40 @@ async function findTextChannel(textChannelId, client) {
 async function announceNowPlaying({ guildId, song }, session) {
   const textChannelId = getGuildChannelId(guildId);
 
-  if (!textChannelId || session.announced || !getGuild(guildId)?.getPlayer()) {
+  if (
+    !textChannelId ||
+    session.announced ||
+    session.settings.announceNowPlaying === false ||
+    !getGuild(guildId)?.getPlayer()
+  ) {
     return;
   }
 
   try {
-    const channel = await findTextChannel(textChannelId, session.client);
+    if (session.panelChannelId === textChannelId && session.panel) {
+      // O painel já está no canal: o aviso vira a troca do embed nele, sem uma
+      // nova mensagem a cada sessão.
+      const edited = await session.panel
+        .edit({ embeds: [buildNowPlayingEmbed(song)] })
+        .catch((error) => {
+          logger.warn(
+            { err: error, guildId, channelId: textChannelId },
+            NOW_PLAYING_SEND_FAILED_WARNING,
+          );
 
-    await channel.send({
-      embeds: [buildNowPlayingEmbed(song)],
-      ...buildClientPayload(session.client),
-    });
+          return null;
+        });
+
+      session.panel = edited ?? session.panel;
+    } else {
+      const channel = await findTextChannel(textChannelId, session.client);
+
+      await channel.send({
+        embeds: [buildNowPlayingEmbed(song)],
+        ...buildClientPayload(session.client),
+      });
+    }
+
     session.announced = true;
   } catch (error) {
     logger.warn({ err: error, guildId, channelId: textChannelId }, NOW_PLAYING_SEND_FAILED_WARNING);
@@ -249,19 +366,100 @@ function runPlayerEvent(guildId, event, operation) {
     );
 }
 
+// A recomendação parte do áudio tocado; a busca é "<artista/título> mix" e só a
+// primeira que não casa com o histórico recente da sessão é enfileirada. Sem
+// faixa de referência (`song` ausente ou sem título/artista), retorna `null`
+// em vez de lançar `TypeError`.
+export function buildRecommendationQuery(song) {
+  if (!song) {
+    return null;
+  }
+
+  const title = song.title || song.author || '';
+
+  if (typeof title !== 'string' || title.trim() === '') {
+    return null;
+  }
+
+  return formatTemplate(AUTOPLAY_QUERY_TEMPLATE, { title: title.trim() }).trim();
+}
+
+// Última faixa da sessão como fallback quando o evento não traz `song`: primeiro
+// a guardada na sessão, depois o último item do histórico da fila.
+function lastPlayedSong(guildId, session) {
+  return session.lastSong ?? queueService.getPreviousSong(guildId) ?? null;
+}
+
+// Listener do PLAYER_EVENTS.QUEUE_EMPTY, chamado só quando a fila vaziou no fim
+// natural da música; `/stop` e `/sleeptimer` marcam o stop antes.
+async function autoplayRecommendation({ guildId, song }, session) {
+  const { player } = session;
+
+  if (!player || !getGuild(guildId)?.getPlayer() || !session.settings.autoplay) {
+    return;
+  }
+
+  const query = buildRecommendationQuery(song ?? lastPlayedSong(guildId, session));
+
+  if (query === null || query === '') {
+    return;
+  }
+
+  await withGuildLock(guildId, async () => {
+    if (!getGuild(guildId)?.getPlayer() || queueService.getUpcomingCount(guildId) > 0) {
+      return;
+    }
+
+    const candidates = await searchMany(query, null, AUTOPLAY_CANDIDATE_LIMIT);
+    const recentTitles = queueService
+      .getHistory(guildId)
+      .slice(-AUTOPLAY_SESSION_HISTORY_DEPTH)
+      .map((recent) => recent.title);
+    const record = pickRecommendation(candidates, recentTitles);
+
+    if (!record) {
+      logger.warn({ guildId, query }, AUTOPLAY_NO_RECOMMENDATION_WARNING);
+      return;
+    }
+
+    queueService.addFirst(guildId, record);
+    player.resetUserStop();
+    logger.info({ guildId, songId: record.id }, AUTOPLAY_QUEUED_INFO);
+  });
+}
+
 // Os efeitos colaterais da reprodução vivem apenas aqui, como listeners dos
 // eventos do Player; o Player não conhece histórico, guilds nem Discord.
-function bindPlayerEvents(player, guild, client) {
-  const session = { client, announced: false };
+// A sessão carrega a cópia das configurações usada pelos avisos: mudanças em
+// `/announce` e `/autoplay` atualizam essa cópia imediatamente.
+function bindPlayerEvents(player, session, client) {
+  const { guildId } = session;
+
+  Object.assign(session, { player, client, announced: false, lastSong: null });
 
   player.on(PLAYER_EVENTS.SONG_STARTED, (payload) => {
-    runPlayerEvent(guild.id, PLAYER_EVENTS.SONG_STARTED, () => registerHistoryEntry(payload));
-    runPlayerEvent(guild.id, PLAYER_EVENTS.SONG_STARTED, () =>
-      announceNowPlaying(payload, session),
+    // Guarda a última faixa tocada na sessão: o autoplay a usa quando o
+    // `QUEUE_EMPTY` não carrega a faixa de referência.
+    session.lastSong = payload.song ?? session.lastSong;
+    runPlayerEvent(guildId, PLAYER_EVENTS.SONG_STARTED, () => registerHistoryEntry(payload));
+    runPlayerEvent(guildId, PLAYER_EVENTS.SONG_STARTED, () => announceNowPlaying(payload, session));
+  });
+  player.on(PLAYER_EVENTS.QUEUE_EMPTY, (payload) => {
+    if (payload.reason !== QUEUE_EMPTY_REASON_FINISHED) {
+      return;
+    }
+
+    const song = payload.song ?? lastPlayedSong(guildId, session);
+
+    runPlayerEvent(guildId, PLAYER_EVENTS.QUEUE_EMPTY, () =>
+      autoplayRecommendation({ ...payload, song }, session),
     );
   });
-  player.on(PLAYER_EVENTS.PLAYER_DESTROYED, ({ guildId }) => {
-    runPlayerEvent(guildId, PLAYER_EVENTS.PLAYER_DESTROYED, () => destroyGuild(guildId));
+  player.on(PLAYER_EVENTS.PLAYER_DESTROYED, ({ guildId: destroyedGuildId }) => {
+    runPlayerEvent(destroyedGuildId, PLAYER_EVENTS.PLAYER_DESTROYED, () => {
+      clearSleepTimer(destroyedGuildId);
+      destroyGuild(destroyedGuildId);
+    });
   });
 }
 
@@ -272,10 +470,22 @@ function saveGuildChannel(guildId, interaction) {
   }
 }
 
+// O modo 24/7 mantém a conexão sem o timer de inatividade; o valor é lido da
+// cópia da sessão, então o `/247` vale no próximo vencimento do timer.
+function shouldExpireSession(session) {
+  if (!session.settings.twentyFourSeven) {
+    return true;
+  }
+
+  logger.info({ guildId: session.guildId }, IDLE_EXPIRY_AUTOLEAVE_SKIPPED_INFO);
+
+  return false;
+}
+
 async function createSession(interaction, channel) {
   const guildId = getSessionGuildId(interaction);
   const onExpire = () => disconnect(guildId);
-  const settings = await getGuildSettings(guildId);
+  const session = { guildId, settings: await getGuildSettings(guildId) };
 
   try {
     await connect(channel, { onDisconnect: onExpire });
@@ -287,14 +497,16 @@ async function createSession(interaction, channel) {
     guildId,
     resolveStream,
     onExpire,
-    volume: settings.defaultVolume,
-    idleTimeoutMs: settings.idleTimeoutMs,
+    shouldExpire: () => shouldExpireSession(session),
+    volume: session.settings.defaultVolume,
+    idleTimeoutMs: session.settings.idleTimeoutMs,
   });
   const guild = ensureGuild({ id: guildId, name: interaction.guild?.name ?? '' });
 
   guild.setPlayer(player);
+  guild.setSession(session);
   saveGuildChannel(guildId, interaction);
-  bindPlayerEvents(player, guild, interaction.client ?? null);
+  bindPlayerEvents(player, session, interaction.client ?? null);
 
   return player;
 }
@@ -358,19 +570,33 @@ function toPreferredSong(song, video) {
   });
 }
 
+// `/firstplay` entra no topo das próximas (`insertFirst`); as demais entram no
+// fim. Nos dois casos a faixa só vira atual quando nada está tocando.
+function enqueueSongs(guildId, songs, { insertFirst = false } = {}) {
+  if (!insertFirst) {
+    return queueService.addSongs(guildId, songs);
+  }
+
+  return songs.reduce(
+    (added, song) => added + (queueService.addFirst(guildId, song) > 0 ? 1 : 0),
+    0,
+  );
+}
+
 async function enqueueAndPlay(interaction, player, resolved) {
   const { guildId } = interaction;
-  const { playlistName, songs } = resolved;
-  const addedCount = queueService.addSongs(guildId, songs);
+  const { playlistName, songs, insertFirst = false } = resolved;
+  const addedCount = enqueueSongs(guildId, songs, { insertFirst });
 
   if (addedCount === 0) {
     throw new SessionError(ERROR_CODES.QUEUE_FULL, QUEUE_FULL_ERROR);
   }
 
+  const wasIdle = !player.isBusy() && player.getState() === PLAYER_STATES.IDLE;
+
   queueService.promoteCurrent(guildId);
 
-  const isIdle = !player.isBusy() && player.getState() === PLAYER_STATES.IDLE;
-  const currentSong = isIdle ? player.getCurrentSong() : null;
+  const currentSong = wasIdle ? player.getCurrentSong() : null;
 
   if (currentSong) {
     try {
@@ -384,7 +610,7 @@ async function enqueueAndPlay(interaction, player, resolved) {
     }
   }
 
-  return buildPlayResult({ playlistName, songs, addedCount });
+  return { ...buildPlayResult({ playlistName, songs, addedCount }), wasIdle };
 }
 
 async function preparePlayer(interaction) {
@@ -410,8 +636,17 @@ function playResolved(interaction, resolveSongsToPlay) {
     guard(async () => {
       const player = await preparePlayer(interaction);
       const resolved = await resolveSongsToPlay();
+      const result = await enqueueAndPlay(interaction, player, resolved);
 
-      return enqueueAndPlay(interaction, player, resolved);
+      // Com algo tocando, o `/firstplay` só enfileira: a resposta é a de faixa
+      // inserida no topo, e não a de música em reprodução.
+      if (resolved.insertFirst && !result.wasIdle && result.code === RESULT_CODES.PLAY_ADDED) {
+        logger.info({ guildId: interaction.guildId, songId: result.song?.id }, TRACK_INSERTED_INFO);
+
+        return { ok: true, code: RESULT_CODES.TRACK_INSERTED, song: result.song };
+      }
+
+      return result;
     }),
   );
 }
@@ -670,7 +905,7 @@ export function stop(interaction) {
     const player = getPlayer(interaction);
 
     try {
-      player.stop();
+      player.stopUserInitiated();
     } catch (error) {
       throw new SessionError(ERROR_CODES.PLAYBACK_FAILED, PLAYBACK_ERROR, error);
     } finally {
@@ -678,6 +913,97 @@ export function stop(interaction) {
     }
 
     return { ok: true, code: RESULT_CODES.STOPPED };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// `/sleeptimer`: um `setTimeout` por guild, limpo quando a sessão termina. O
+// disparo para a reprodução como um stop do usuário (o autoplay não reabre a
+// fila) e só emite o aviso se o player ainda existir.
+function clearSleepTimer(guildId) {
+  const timer = sleepTimers.get(guildId);
+
+  if (!timer) {
+    return false;
+  }
+
+  clearTimeout(timer);
+  sleepTimers.delete(guildId);
+
+  return true;
+}
+
+async function notifySleepTimerExpired(client, guildId, textChannelId) {
+  if (!textChannelId) {
+    return;
+  }
+
+  try {
+    const channel = await findTextChannel(textChannelId, client);
+
+    await channel.send({ content: SLEEP_TIMER_EXPIRED_RESPONSE, ...buildClientPayload(client) });
+  } catch (error) {
+    logger.warn({ err: error, guildId, channelId: textChannelId }, NOW_PLAYING_SEND_FAILED_WARNING);
+  }
+}
+
+function expireSleepTimer(guildId, client) {
+  sleepTimers.delete(guildId);
+
+  const player = getGuild(guildId)?.getPlayer();
+
+  if (!player) {
+    return;
+  }
+
+  const textChannelId = getGuildChannelId(guildId);
+
+  try {
+    player.stopUserInitiated();
+  } catch (error) {
+    logger.error({ err: error, guildId }, PLAYBACK_ERROR);
+  }
+
+  disconnect(guildId);
+  logger.info({ guildId }, SLEEP_TIMER_EXPIRED_INFO);
+  void notifySleepTimerExpired(client, guildId, textChannelId);
+}
+
+function scheduleSleepTimer(guildId, minutes, client) {
+  clearSleepTimer(guildId);
+
+  const timer = setTimeout(
+    () => expireSleepTimer(guildId, client),
+    minutes * MILLISECONDS_PER_MINUTE,
+  );
+
+  sleepTimers.set(guildId, timer);
+
+  return timer;
+}
+
+export function sleepTimer(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+    const minutes = validateSleepTimer(
+      interaction.options.getInteger(SLEEPTIMER_MINUTES_OPTION_NAME, true),
+    );
+    const { guildId } = interaction;
+
+    if (minutes === SLEEP_TIMER_OFF_MINUTES) {
+      clearSleepTimer(guildId);
+      logger.info({ guildId }, SLEEP_TIMER_CANCELLED_INFO);
+
+      return { ok: true, code: RESULT_CODES.SLEEP_TIMER_CANCELLED };
+    }
+
+    scheduleSleepTimer(guildId, minutes, interaction.client ?? null);
+    // O `/sleeptimer` vale também no modo 24/7: o timer de inatividade não
+    // pode encerrar a sessão antes do horário pedido.
+    player.cancelIdleTimer();
+    logger.info({ guildId, minutes }, SLEEP_TIMER_SCHEDULED_INFO);
+
+    return { ok: true, code: RESULT_CODES.SLEEP_TIMER_SET, minutes };
   });
 }
 
@@ -692,7 +1018,6 @@ export function queue(interaction) {
     return { ok: true, code: RESULT_CODES.QUEUE, queue: snapshot };
   });
 }
-
 export function remove(interaction) {
   return guard(() => {
     getPlayer(interaction);
@@ -792,6 +1117,243 @@ export function previous(interaction) {
   });
 }
 
+// `/skipto`: posição base-1 contando a atual; as próximas anteriores à alvo são
+// descartadas e a faixa pedida toca em seguida.
+export function skipTo(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+
+    if (!player.getCurrentSong()) {
+      throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, NO_CURRENT_SONG_RESPONSE);
+    }
+
+    const { guildId } = interaction;
+    const position = validateQueuePosition(
+      interaction.options.getInteger(QUEUE_SKIPTO_POSITION_OPTION_NAME, true),
+      queueService.getAllSongs(guildId).length,
+    );
+    const skipped = queueService.countSkipped(position);
+    const song = queueService.skipToPosition(guildId, position);
+
+    if (!song) {
+      throw new SessionError(ERROR_CODES.INVALID_QUEUE_POSITION, INVALID_QUEUE_POSITION_ERROR);
+    }
+
+    player.cancelIdleTimer();
+    player.skip();
+
+    logger.info({ guildId, position, skipped }, QUEUE_SKIPPED_TO_INFO);
+
+    return { ok: true, code: RESULT_CODES.QUEUE_SKIPPED_TO, song, position, skipped };
+  });
+}
+
+export function removeDuplicates(interaction) {
+  return guard(() => {
+    getPlayer(interaction);
+
+    const { guildId } = interaction;
+    const count = queueService.removeDuplicates(guildId);
+
+    logger.info({ guildId, count }, QUEUE_DUPLICATES_REMOVED_INFO);
+
+    return { ok: true, code: RESULT_CODES.QUEUE_DUPLICATES_REMOVED, count };
+  });
+}
+
+// `/replay`: recomeça a faixa atual do zero, sem touch no histórico.
+export function replay(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+    const song = player.replay();
+
+    if (!song) {
+      throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, NO_CURRENT_SONG_RESPONSE);
+    }
+
+    logger.info({ guildId: interaction.guildId, songId: song.id }, TRACK_REPLAYED_INFO);
+
+    return { ok: true, code: RESULT_CODES.TRACK_REPLAYED, song };
+  });
+}
+
+// `/firstplay`: a música entra no topo das próximas e toca logo depois da atual;
+// sem nada tocando, vira a faixa atual como no `/play`.
+export function firstPlay(interaction) {
+  return playResolved(interaction, async () => {
+    const query = validateQuery(interaction.options.getString(FIRSTPLAY_QUERY_OPTION_NAME));
+    const source = interaction.options.getString(FIRSTPLAY_SOURCE_OPTION_NAME) ?? SOURCE_AUTO;
+    const resolved = await resolveSongs(validatePlayInput(query), interaction.user.id, source);
+    const songs = resolved.songs.slice(0, 1);
+
+    return {
+      playlistName: resolved.playlistName,
+      songs,
+      insertFirst: songs.length > 0,
+    };
+  });
+}
+
+function buildNowPlayingResult(player) {
+  const song = player.getCurrentSong();
+
+  if (!song) {
+    throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, NO_CURRENT_SONG_RESPONSE);
+  }
+
+  return {
+    ok: true,
+    code: RESULT_CODES.NOW_PLAYING,
+    song,
+    positionMs: player.getPlaybackPositionMs(),
+    volume: player.getVolume(),
+    loopMode: player.getLoopMode(),
+    filter: player.getFilter(),
+    speed: player.getSpeed(),
+    paused: player.getState() === PLAYER_STATES.PAUSED,
+  };
+}
+
+export function nowPlaying(interaction) {
+  return guard(() => buildNowPlayingResult(getPlayer(interaction)));
+}
+
+// `/grab`: a música atual vai para o direct message de quem pediu. DM fechada é
+// um erro de domínio, respondido na interação sem derrubar a reprodução.
+export function grab(interaction) {
+  return guard(async () => {
+    const player = getPlayer(interaction, { validateVoice: false });
+    const result = buildNowPlayingResult(player);
+    const { user } = interaction;
+
+    try {
+      await user.send({ embeds: [buildGrabEmbed(result.song, user)] });
+    } catch (error) {
+      logger.warn(
+        { err: error, guildId: interaction.guildId, userId: user.id },
+        DIRECT_MESSAGE_FAILED_ERROR,
+      );
+
+      throw new SessionError(ERROR_CODES.DIRECT_MESSAGE_FAILED, DIRECT_MESSAGE_FAILED_ERROR, error);
+    }
+
+    logger.info({ guildId: interaction.guildId, userId: user.id }, DIRECT_MESSAGE_SENT_INFO);
+
+    return { ok: true, code: RESULT_CODES.TRACK_GRABBED, song: result.song };
+  });
+}
+
+// Sem duração conhecida (ex.: transmissão ao vivo) o limite é a própria posição
+// pedida; com duração, o tempo nunca ultrapassa o fim da faixa.
+function resolveSeekPosition(player, requestedSeconds) {
+  const song = player.getCurrentSong();
+  const duration = Number(song?.duration) > 0 ? Number(song.duration) : null;
+  const limit = duration ?? requestedSeconds;
+  const seconds = Math.min(Math.max(0, requestedSeconds), limit);
+
+  return { song, seconds, duration: duration ?? 0 };
+}
+
+function buildSeekResult(song, seconds, positionMs) {
+  return {
+    ok: true,
+    code: RESULT_CODES.SEEKED,
+    song,
+    seconds,
+    positionMs,
+    duration: Number(song?.duration) > 0 ? Number(song.duration) : 0,
+    time: formatSeekTime(seconds),
+  };
+}
+
+// Reiniciar o FFmpeg para o mesmo ponto (ou praticamente sobre ele) só abriria
+// uma pausa: nesse caso a posição atual é mantida.
+function isNearPosition(player, seconds) {
+  return (
+    Math.abs(seconds * MILLISECONDS_PER_SECOND - player.getPlaybackPositionMs()) <
+    MIN_SEEK_TOLERANCE_MS
+  );
+}
+
+function seekTo(interaction, requestedSeconds) {
+  const player = getPlayer(interaction);
+  const { song, seconds } = resolveSeekPosition(player, requestedSeconds);
+
+  if (isNearPosition(player, seconds)) {
+    return buildSeekResult(song, seconds, player.getPlaybackPositionMs());
+  }
+
+  if (!player.seek(seconds)) {
+    throw new SessionError(ERROR_CODES.SEEK_FAILED, SEEK_FAILED_ERROR);
+  }
+
+  logger.info({ guildId: interaction.guildId, seconds }, SEEK_APPLIED_INFO);
+
+  return buildSeekResult(song, seconds, seconds * MILLISECONDS_PER_SECOND);
+}
+
+// `/seek`: tempo absoluto em `mm:ss`, `hh:mm:ss` ou segundos.
+export function seek(interaction) {
+  return guard(() => {
+    const tempo = interaction.options.getString(SEEK_TIME_OPTION_NAME, true);
+    const parsed = parseSeekTime(tempo);
+
+    if (parsed === null) {
+      throw new SessionError(ERROR_CODES.INVALID_SEEK_TIME, INVALID_SEEK_TIME_ERROR);
+    }
+
+    const player = getPlayer(interaction);
+    const song = player.getCurrentSong();
+
+    if (!song) {
+      throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, NO_CURRENT_SONG_RESPONSE);
+    }
+
+    if (Number(song.duration) > 0 && parsed > song.duration) {
+      throw new SessionError(ERROR_CODES.SEEK_OUT_OF_BOUNDS, SEEK_OUT_OF_BOUNDS_ERROR);
+    }
+
+    return seekTo(interaction, parsed);
+  });
+}
+
+function validateSeekOffset(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    throw new SessionError(ERROR_CODES.INVALID_SEEK_TIME, INVALID_SEEK_TIME_ERROR);
+  }
+
+  return seconds;
+}
+
+// `/forward` e `/rewind` deslocam a posição atual; o resultado leva o novo tempo
+// no embed e o tanto (em segundos) que a resposta anuncia.
+function offsetSeek(interaction, { optionName, direction }) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+    const song = player.getCurrentSong();
+
+    if (!song) {
+      throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, NO_CURRENT_SONG_RESPONSE);
+    }
+
+    const offset = validateSeekOffset(
+      interaction.options.getInteger(optionName) ?? DEFAULT_SEEK_SECONDS,
+    );
+    const currentSeconds = player.getPlaybackPositionMs() / MILLISECONDS_PER_SECOND;
+    const result = seekTo(interaction, Math.max(0, currentSeconds + direction * offset));
+
+    return { ...result, amount: offset };
+  });
+}
+
+export function forward(interaction) {
+  return offsetSeek(interaction, { optionName: FORWARD_SECONDS_OPTION_NAME, direction: 1 });
+}
+
+export function rewind(interaction) {
+  return offsetSeek(interaction, { optionName: REWIND_SECONDS_OPTION_NAME, direction: -1 });
+}
+
 export function loop(interaction) {
   return guard(() => {
     const mode = validateLoopMode(interaction.options.getString(LOOP_MODE_OPTION_NAME, true));
@@ -803,17 +1365,39 @@ export function loop(interaction) {
   });
 }
 
+function validatePlaybackSpeed(speed) {
+  if (!Number.isFinite(speed) || speed < MIN_PLAYBACK_SPEED || speed > MAX_PLAYBACK_SPEED) {
+    throw new SessionError(ERROR_CODES.INVALID_AUDIO_FILTER, INVALID_AUDIO_FILTER_ERROR);
+  }
+
+  return normalizePlaybackSpeed(speed);
+}
+
+// A velocidade vem da opção numérica; sem ela, o preset "Velocidade" volta ao
+// padrão e os demais mantêm a velocidade atual (1x por padrão).
 export function filter(interaction) {
   return guard(() => {
     const preset = validateAudioFilter(
       interaction.options.getString(AUDIO_FILTER_OPTION_NAME, true),
     );
     const player = getPlayer(interaction);
-    const applied = player.setFilter(preset);
+    const optionSpeed = interaction.options.getNumber(AUDIO_FILTER_SPEED_OPTION_NAME);
+    const speed =
+      optionSpeed === null || optionSpeed === undefined
+        ? preset === AUDIO_FILTERS.SPEED
+          ? DEFAULT_PLAYBACK_SPEED
+          : player.getSpeed()
+        : validatePlaybackSpeed(optionSpeed);
+    // O preset e a velocidade são aplicados juntos: o filtro é reaplicado na
+    // posição atual, sem voltar a faixa para o começo.
+    const applied = player.setFilter(preset, { speed });
 
-    logger.info({ guildId: interaction.guildId, filter: applied }, AUDIO_FILTER_APPLIED_INFO);
+    logger.info(
+      { guildId: interaction.guildId, filter: applied.filter, speed: applied.speed },
+      AUDIO_FILTER_APPLIED_INFO,
+    );
 
-    return { ok: true, code: RESULT_CODES.FILTER_APPLIED, filter: applied };
+    return { ok: true, code: RESULT_CODES.FILTER_APPLIED, ...applied };
   });
 }
 
@@ -835,6 +1419,382 @@ export function volume(interaction) {
 
     return { ok: true, code: RESULT_CODES.VOLUME_SET, volume: currentVolume };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Automações por guild: cada mudança é persistida e aplicada na sessão ativa,
+// sem derrubar a reprodução.
+
+// ---------------------------------------------------------------------------
+// Automações por guild: cada mudança é persistida e aplicada na sessão ativa,
+// sem derrubar a reprodução.
+
+// A cópia da sessão reflete a configuração sem esperar o próximo `/play`.
+function applySessionSettings(guildId, changes) {
+  const session = getGuild(guildId)?.getSession();
+
+  if (session) {
+    Object.assign(session.settings, changes);
+  }
+}
+
+export function autoplay(interaction) {
+  return guard(async () => {
+    const { guildId } = interaction;
+    const { autoplay: current } = await getGuildSettings(guildId);
+    const enabled = !current;
+
+    await settingsStorage.update(guildId, { autoplay: enabled });
+    applySessionSettings(guildId, { autoplay: enabled });
+    logger.info({ guildId, enabled }, AUTOPLAY_TOGGLED_INFO);
+
+    return {
+      ok: true,
+      code: RESULT_CODES.AUTOPLAY_TOGGLED,
+      enabled,
+      message: enabled ? AUTOPLAY_ENABLED_RESPONSE : AUTOPLAY_DISABLED_RESPONSE,
+    };
+  });
+}
+
+export function twentyFourSeven(interaction) {
+  return guard(async () => {
+    const { guildId } = interaction;
+    const { twentyFourSeven: current } = await getGuildSettings(guildId);
+    const enabled = !current;
+
+    await settingsStorage.update(guildId, { twentyFourSeven: enabled });
+    applySessionSettings(guildId, { twentyFourSeven: enabled });
+    // Ligar o 24/7 cancela o timer de inatividade em andamento; ao desligar, o
+    // timer volta a contar para a sessão ociosa.
+    const player = getGuild(guildId)?.getPlayer();
+
+    if (player) {
+      player.cancelIdleTimer();
+
+      if (!enabled && !player.getCurrentSong()) {
+        player.startIdleTimer();
+      }
+    }
+
+    logger.info({ guildId, enabled }, TWENTY_FOUR_SEVEN_TOGGLED_INFO);
+
+    return {
+      ok: true,
+      code: RESULT_CODES.TWENTY_FOUR_SEVEN_SET,
+      enabled,
+      message: enabled ? TWENTY_FOUR_SEVEN_ENABLED_RESPONSE : TWENTY_FOUR_SEVEN_DISABLED_RESPONSE,
+    };
+  });
+}
+
+export function announce(interaction) {
+  return guard(async () => {
+    const { guildId } = interaction;
+    const enabled = interaction.options.getBoolean(ANNOUNCE_ENABLED_OPTION_NAME, true);
+
+    await settingsStorage.update(guildId, { announceNowPlaying: enabled });
+    applySessionSettings(guildId, { announceNowPlaying: enabled });
+    logger.info({ guildId, enabled }, ANNOUNCE_TOGGLED_INFO);
+
+    return {
+      ok: true,
+      code: RESULT_CODES.ANNOUNCE_SET,
+      enabled,
+      message: enabled ? ANNOUNCE_ENABLED_RESPONSE : ANNOUNCE_DISABLED_RESPONSE,
+    };
+  });
+}
+
+// Só canais de texto podem ser permitidos; a lista vazia libera todos os canais.
+function requireTextChannel(channel) {
+  if (!channel?.isTextBased?.()) {
+    throw new SessionError(ERROR_CODES.INVALID_CHANNEL, INVALID_CHANNEL_ERROR);
+  }
+
+  return channel;
+}
+
+// `canal` omitido em `adicionar` usa o canal atual; aceita objeto ou id.
+function resolveChannel(interaction, channelOrId) {
+  if (typeof channelOrId === 'string') {
+    return interaction.channels?.cache?.get?.(channelOrId) ?? null;
+  }
+
+  return channelOrId ?? interaction.channel ?? null;
+}
+
+function requireRestrictedChannels(settings) {
+  if (settings.allowedTextChannelIds.length === 0) {
+    throw new SessionError(ERROR_CODES.RESTRICTED_CHANNELS_EMPTY, RESTRICTED_CHANNELS_EMPTY_ERROR);
+  }
+
+  return settings;
+}
+
+function formatChannelLabel(channelId) {
+  return formatTemplate(CHANNEL_MENTION_TEMPLATE, { channelId });
+}
+
+export function restrictChannelsAdd(interaction, channelOrId) {
+  return guard(async () => {
+    const { guildId } = interaction;
+    const channel = requireTextChannel(resolveChannel(interaction, channelOrId));
+    const current = await getGuildSettings(guildId);
+
+    if (current.allowedTextChannelIds.includes(channel.id)) {
+      throw new SessionError(
+        ERROR_CODES.CHANNEL_ALREADY_RESTRICTED,
+        CHANNEL_ALREADY_RESTRICTED_ERROR,
+      );
+    }
+
+    await settingsStorage.update(guildId, {
+      allowedTextChannelIds: [...current.allowedTextChannelIds, channel.id],
+    });
+    logger.info({ guildId, channelId: channel.id }, RESTRICTED_CHANNELS_UPDATED_INFO);
+
+    return {
+      ok: true,
+      code: RESULT_CODES.RESTRICTED_CHANNEL_ADDED,
+      channel: formatChannelLabel(channel.id),
+    };
+  });
+}
+
+export function restrictChannelsRemove(interaction, channelId) {
+  return guard(async () => {
+    const { guildId } = interaction;
+    const current = requireRestrictedChannels(await getGuildSettings(guildId));
+
+    if (!current.allowedTextChannelIds.includes(channelId)) {
+      throw new SessionError(ERROR_CODES.CHANNEL_NOT_RESTRICTED, CHANNEL_NOT_RESTRICTED_ERROR);
+    }
+
+    await settingsStorage.update(guildId, {
+      allowedTextChannelIds: current.allowedTextChannelIds.filter((id) => id !== channelId),
+    });
+    logger.info({ guildId, channelId }, RESTRICTED_CHANNELS_UPDATED_INFO);
+
+    return {
+      ok: true,
+      code: RESULT_CODES.RESTRICTED_CHANNEL_REMOVED,
+      channel: formatChannelLabel(channelId),
+    };
+  });
+}
+
+export function restrictChannelsList(interaction) {
+  return guard(async () => {
+    const { guildId } = interaction;
+    // Lista vazia não é erro: não há restrições, todos os canais são permitidos.
+    const { allowedTextChannelIds } = await getGuildSettings(guildId);
+
+    return {
+      ok: true,
+      code: RESULT_CODES.RESTRICTED_CHANNELS,
+      channels: allowedTextChannelIds.map(formatChannelLabel),
+    };
+  });
+}
+
+export function restrictChannelsClear(interaction) {
+  return guard(async () => {
+    const { guildId } = interaction;
+
+    requireRestrictedChannels(await getGuildSettings(guildId));
+    await settingsStorage.update(guildId, { allowedTextChannelIds: [] });
+    logger.info({ guildId }, RESTRICTED_CHANNELS_UPDATED_INFO);
+
+    return { ok: true, code: RESULT_CODES.RESTRICTED_CHANNELS_CLEARED };
+  });
+}
+
+// Validação na entrada dos comandos de música e fila: sem restrição todos os
+// canais valem; com restrição, o comando só roda nos canais permitidos.
+export async function assertChannelAllowed(interaction) {
+  const { guildId, channelId } = interaction;
+
+  if (!guildId) {
+    return true;
+  }
+
+  let allowed;
+
+  try {
+    ({ allowedTextChannelIds: allowed } = await settingsStorage.load(guildId));
+  } catch (error) {
+    logger.warn({ err: error, guildId }, RESTRICTED_CHANNELS_LOAD_FAILED_WARNING);
+
+    return true;
+  }
+
+  if (allowed.length === 0 || allowed.includes(channelId)) {
+    return true;
+  }
+
+  logger.warn({ guildId, channelId }, CHANNEL_NOT_ALLOWED_ERROR);
+
+  throw new ValidationError(ERROR_CODES.CHANNEL_NOT_ALLOWED, CHANNEL_NOT_ALLOWED_ERROR);
+}
+
+// ---------------------------------------------------------------------------
+// `/musicpanel`: a mensagem pública é o próprio painel; os botões chamam as
+// operações da sessão e respondem trocando o embed com `interaction.update()`.
+
+function getPanelPlayer(interaction) {
+  const { guildId } = interaction;
+  const player = getGuild(guildId)?.getPlayer();
+
+  if (!player || player.getState() === PLAYER_STATES.DESTROYED) {
+    throw new SessionError(ERROR_CODES.NO_ACTIVE_PLAYER, PANEL_NO_SESSION_RESPONSE);
+  }
+
+  validateVoiceState(interaction, getVoiceChannelId(guildId));
+
+  return player;
+}
+
+function buildPanelSnapshot(interaction, player) {
+  const current = player.getCurrentSong();
+
+  return {
+    song: current,
+    positionMs: player.getPlaybackPositionMs(),
+    volume: player.getVolume(),
+    loopMode: player.getLoopMode(),
+    filter: player.getFilter(),
+    speed: player.getSpeed(),
+    paused: player.getState() === PLAYER_STATES.PAUSED,
+    upcomingCount: queueService.getUpcomingCount(interaction.guildId),
+  };
+}
+
+// O painel pode ser aberto sem sessão: o embed vazio orienta a usar `/play` e
+// os botões respondem que não há sessão ativa.
+export function openMusicPanel(interaction) {
+  return guard(() => {
+    const player = getGuild(interaction.guildId)?.getPlayer();
+
+    if (!player || player.getState() === PLAYER_STATES.DESTROYED) {
+      return { ok: true, code: RESULT_CODES.PANEL_OPENED, snapshot: null };
+    }
+
+    validateVoiceState(interaction, getVoiceChannelId(interaction.guildId));
+
+    return {
+      ok: true,
+      code: RESULT_CODES.PANEL_OPENED,
+      snapshot: buildPanelSnapshot(interaction, player),
+    };
+  });
+}
+
+// O painel guarda a sessão, o canal e quem o abriu: os avisos de faixa trocam o
+// embed dele e os botões só aceitam o dono.
+export function registerPanel(interaction, message) {
+  const session = getGuild(interaction.guildId)?.getSession();
+
+  if (!session || !message || !interaction.channelId) {
+    return false;
+  }
+
+  Object.assign(session, {
+    panel: message,
+    panelChannelId: interaction.channelId,
+    panelOwnerId: interaction.user.id,
+  });
+
+  return true;
+}
+
+function requirePanelSong(player) {
+  if (!player.getCurrentSong()) {
+    throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, PANEL_EMPTY_DESCRIPTION);
+  }
+
+  return player;
+}
+
+function togglePanelPause(player) {
+  if (player.getState() === PLAYER_STATES.PAUSED) {
+    player.resume();
+    return;
+  }
+
+  player.pause();
+}
+
+// Cada botão reutiliza a operação correspondente da sessão; o `stop` encerra a
+// sessão e o embed do painel volta ao estado vazio.
+const PANEL_HANDLERS = Object.freeze({
+  [PANEL_ACTION_PAUSE_RESUME]: (interaction, player) => {
+    requirePanelSong(player);
+    togglePanelPause(player);
+  },
+  [PANEL_ACTION_SKIP]: (_interaction, player) => {
+    requirePanelSong(player).skip();
+  },
+  [PANEL_ACTION_STOP]: (interaction) => {
+    const player = getPanelPlayer(interaction);
+
+    requirePanelSong(player).stopUserInitiated();
+    disconnect(interaction.guildId);
+  },
+  [PANEL_ACTION_LOOP]: (_interaction, player) => {
+    const next = player.getLoopMode() === LOOP_MODES.QUEUE ? LOOP_MODES.OFF : LOOP_MODES.QUEUE;
+
+    player.setLoopMode(next);
+  },
+  [PANEL_ACTION_SHUFFLE]: (interaction) => {
+    queueService.shuffleUpcoming(interaction.guildId);
+  },
+});
+
+export function panelAction(interaction, action) {
+  return guard(() => {
+    const handler = PANEL_HANDLERS[action];
+
+    if (!handler) {
+      throw new SessionError(ERROR_CODES.INVALID_PLAYER_STATE, INVALID_STATE_RESPONSE);
+    }
+
+    if (action === PANEL_ACTION_STOP) {
+      handler(interaction);
+
+      return { ok: true, code: RESULT_CODES.PANEL_UPDATED, snapshot: null };
+    }
+
+    const player = getPanelPlayer(interaction);
+
+    handler(interaction, player);
+
+    return {
+      ok: true,
+      code: RESULT_CODES.PANEL_UPDATED,
+      snapshot: buildPanelSnapshot(interaction, player),
+    };
+  });
+}
+
+// O evento de interação atualiza a mensagem do painel com o estado retornado
+// pela ação; `interaction.update()` mantém o painel público no mesmo lugar.
+export async function updatePanel(interaction, result) {
+  try {
+    await interaction.update(buildMusicPanelPayload(result.snapshot, interaction.guildId));
+  } catch (error) {
+    logger.error({ err: error, guildId: interaction.guildId }, PANEL_SEND_FAILED_WARNING);
+  }
+}
+
+export function getPanelSession(guildId) {
+  return getGuild(guildId)?.getSession() ?? null;
+}
+
+export function isPanelOwner(guildId, userId) {
+  const { panelOwnerId } = getPanelSession(guildId) ?? {};
+
+  return Boolean(panelOwnerId) && panelOwnerId === userId;
 }
 
 export function join(interaction) {
@@ -914,6 +1874,8 @@ export function destroySession(guildId) {
   const destroyed = disconnect(guildId);
 
   playLocks.delete(guildId);
+  // O `/sleeptimer` da guild não sobrevive à sessão que ele encerraria.
+  clearSleepTimer(guildId);
   logger.info({ guildId, destroyed }, GUILD_SESSION_DESTROYED_INFO);
 
   return destroyed;

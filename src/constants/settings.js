@@ -52,8 +52,55 @@ export const PROCESS_TERMINATION_SIGNAL = 'SIGTERM';
 // processo filho precisa ser encerrado com SIGKILL.
 export const FFMPEG_TERMINATION_SIGNAL = 'SIGKILL';
 export const SECONDS_PER_MINUTE = 60;
+export const SECONDS_PER_HOUR = 3600;
+export const SEEK_TIME_PART_SEPARATOR = ':';
+export const SEEK_TIME_MAX_PARTS = 3;
+export const MIN_SEEK_SECONDS = 0;
+// Intervalo mínimo para o `/seek` marcar o ponto: abaixo disso a música já está
+// praticamente ali e reiniciar o FFmpeg só causaria uma pausa.
+export const MIN_SEEK_TOLERANCE_MS = 1000;
+export const DEFAULT_SEEK_SECONDS = 10;
+export const MAX_SEEK_OFFSET_SECONDS = 600;
+export const PROGRESS_BAR_LENGTH = 10;
+export const PROGRESS_BAR_FILLED = '▬';
+export const PROGRESS_BAR_TRACK = '▭';
+export const PROGRESS_BAR_MARKER = '🔘';
 export const STREAM_CACHE_TTL_MS = 60000;
 export const MILLISECONDS_PER_MINUTE = SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
+
+// Automações por guild: 24/7 mantém a conexão sem o timer de inatividade,
+// autoplay completa a fila com recomendações e os avisos de faixa são opcionais.
+export const DEFAULT_TWENTY_FOUR_SEVEN = false;
+export const DEFAULT_AUTOPLAY = false;
+export const DEFAULT_ANNOUNCE_NOW_PLAYING = true;
+export const DEFAULT_ALLOWED_TEXT_CHANNEL_IDS = Object.freeze([]);
+// As recomendações buscam por "<artista/título> mix" e nunca repetem as faixas
+// recentes da sessão que casam com o título destas.
+export const AUTOPLAY_QUERY_TEMPLATE = '{title} mix';
+export const AUTOPLAY_SESSION_HISTORY_DEPTH = 10;
+export const AUTOPLAY_CANDIDATE_LIMIT = 5;
+
+// `/sleeptimer`: `0` cancela; o teto é uma sessão longa (8 horas).
+export const SLEEP_TIMER_OFF_MINUTES = 0;
+export const MIN_SLEEP_TIMER_MINUTES = 1;
+export const MAX_SLEEP_TIMER_MINUTES = 480;
+
+// Painel de controle: os botões carregam o guild e a ação em `panel:...`.
+export const PANEL_BUTTON_ID_PREFIX = 'panel:';
+export const PANEL_ACTION_PAUSE_RESUME = 'pause-resume';
+export const PANEL_ACTION_SKIP = 'skip';
+export const PANEL_ACTION_STOP = 'stop';
+export const PANEL_ACTION_LOOP = 'loop';
+export const PANEL_ACTION_SHUFFLE = 'shuffle';
+export const PANEL_ACTIONS = Object.freeze([
+  PANEL_ACTION_PAUSE_RESUME,
+  PANEL_ACTION_SKIP,
+  PANEL_ACTION_STOP,
+  PANEL_ACTION_LOOP,
+  PANEL_ACTION_SHUFFLE,
+]);
+export const PANEL_ID_SEPARATOR = ':';
+export const PANEL_ID_PART_COUNT = 3;
 
 // Cache persistente de metadados/buscas e cache de áudio baixado em disco.
 export const CACHE_COLLECTION = 'cache';
@@ -90,6 +137,9 @@ export const FFMPEG_RECONNECT_ARGS = Object.freeze([
   '5',
 ]);
 export const FFMPEG_ARGS = Object.freeze([...FFMPEG_BASE_ARGS, ...FFMPEG_RECONNECT_ARGS]);
+// `-ss` antes de `-i` (busca por entrada) reinicia a leitura no ponto pedido
+// antes de decodificar o áudio.
+export const FFMPEG_SEEK_ARGUMENT = '-ss';
 export const FFMPEG_INPUT_ARGUMENT = '-i';
 export const FFMPEG_INPUT_PIPE = 'pipe:0';
 export const FFMPEG_OUTPUT_ARGS = Object.freeze(['-vn', '-ac', '2', '-f', 'opus', 'pipe:1']);
@@ -104,6 +154,12 @@ export const AUDIO_FILTERS = Object.freeze({
   NIGHTCORE: 'nightcore',
   VAPORWAVE: 'vaporwave',
   EIGHT_D: '8d',
+  KARAOKE: 'karaoke',
+  LOFI: 'lofi',
+  SLOWMODE: 'slowmode',
+  CHIPMUNK: 'chipmunk',
+  EARRAPE: 'earrape',
+  SPEED: 'speed',
 });
 export const DEFAULT_AUDIO_FILTER = AUDIO_FILTERS.OFF;
 // Presets FFmpeg aplicados na cadeia `-af` antes do filtro de volume.
@@ -113,7 +169,21 @@ export const AUDIO_FILTER_PRESETS = Object.freeze({
   [AUDIO_FILTERS.NIGHTCORE]: 'atempo=1.2,asetrate=48000*1.25',
   [AUDIO_FILTERS.VAPORWAVE]: 'atempo=0.8,asetrate=48000*0.8',
   [AUDIO_FILTERS.EIGHT_D]: 'apulsator=hz=0.09',
+  // `pan=stereo|c0=c0-c1` remove o vocal central (mono mix / karaokê).
+  [AUDIO_FILTERS.KARAOKE]: 'pan=stereo|c0=c0-c1|c1=c1-c0',
+  // Graves atenuados, só a faixa do meio e um corte seco nas altas frequências.
+  [AUDIO_FILTERS.LOFI]: 'highpass=f=200,lowpass=f=3000,volume=0.8',
+  [AUDIO_FILTERS.SLOWMODE]: 'atempo=0.8',
+  [AUDIO_FILTERS.CHIPMUNK]: 'asetrate=48000*1.3,aresample=48000,atempo=1.15',
+  [AUDIO_FILTERS.EARRAPE]: 'volume=6,bass=g=15,treble=g=8',
+  // Preset sem harmônicos próprios: a velocidade vem da opção `velocidade`.
+  [AUDIO_FILTERS.SPEED]: '',
 });
+export const FFMPEG_SPEED_FILTER_NAME = 'atempo';
+export const MIN_PLAYBACK_SPEED = 0.5;
+export const MAX_PLAYBACK_SPEED = 2;
+export const DEFAULT_PLAYBACK_SPEED = 1;
+export const PLAYBACK_SPEED_DECIMAL_PLACES = 2;
 export const FFMPEG_SUCCESS_EXIT_CODE = 0;
 export const FFMPEG_STDERR_MAX_LENGTH = 2048;
 
@@ -151,6 +221,9 @@ export const PLAYER_STATES = Object.freeze({
 
 // Eventos de domínio relatam o que aconteceu; o valor é o próprio nome do
 // evento para que os consumidores não dependam de identificadores internos.
+export const QUEUE_EMPTY_REASON_FINISHED = 'FINISHED';
+export const QUEUE_EMPTY_REASON_STOPPED = 'STOPPED';
+
 export const PLAYER_EVENTS = Object.freeze({
   SONG_STARTED: 'SONG_STARTED',
   SONG_FINISHED: 'SONG_FINISHED',
@@ -172,12 +245,30 @@ export const RESULT_CODES = Object.freeze({
   RESUMED: 'RESUMED',
   SKIPPED: 'SKIPPED',
   STOPPED: 'STOPPED',
+  AUTOPLAY_TOGGLED: 'AUTOPLAY_TOGGLED',
+  TWENTY_FOUR_SEVEN_SET: 'TWENTY_FOUR_SEVEN_SET',
+  SLEEP_TIMER_SET: 'SLEEP_TIMER_SET',
+  SLEEP_TIMER_CANCELLED: 'SLEEP_TIMER_CANCELLED',
+  ANNOUNCE_SET: 'ANNOUNCE_SET',
+  RESTRICTED_CHANNEL_ADDED: 'RESTRICTED_CHANNEL_ADDED',
+  RESTRICTED_CHANNEL_REMOVED: 'RESTRICTED_CHANNEL_REMOVED',
+  RESTRICTED_CHANNELS: 'RESTRICTED_CHANNELS',
+  RESTRICTED_CHANNELS_CLEARED: 'RESTRICTED_CHANNELS_CLEARED',
+  PANEL_OPENED: 'PANEL_OPENED',
+  PANEL_UPDATED: 'PANEL_UPDATED',
   QUEUE: 'QUEUE',
   QUEUE_REMOVED: 'QUEUE_REMOVED',
   QUEUE_CLEARED: 'QUEUE_CLEARED',
   QUEUE_SHUFFLED: 'QUEUE_SHUFFLED',
   QUEUE_MOVED: 'QUEUE_MOVED',
   QUEUE_PREVIOUS: 'QUEUE_PREVIOUS',
+  QUEUE_SKIPPED_TO: 'QUEUE_SKIPPED_TO',
+  QUEUE_DUPLICATES_REMOVED: 'QUEUE_DUPLICATES_REMOVED',
+  TRACK_REPLAYED: 'TRACK_REPLAYED',
+  TRACK_INSERTED: 'TRACK_INSERTED',
+  NOW_PLAYING: 'NOW_PLAYING',
+  TRACK_GRABBED: 'TRACK_GRABBED',
+  SEEKED: 'SEEKED',
   FILTER_APPLIED: 'FILTER_APPLIED',
   STATS: 'STATS',
   LOOP_SET: 'LOOP_SET',
@@ -215,6 +306,8 @@ export const ERROR_CODES = Object.freeze({
   INVALID_VOLUME: 'INVALID_VOLUME',
   INVALID_AUDIO_FILTER: 'INVALID_AUDIO_FILTER',
   PREVIOUS_SONG_UNAVAILABLE: 'PREVIOUS_SONG_UNAVAILABLE',
+  SEEK_FAILED: 'SEEK_FAILED',
+  DIRECT_MESSAGE_FAILED: 'DIRECT_MESSAGE_FAILED',
   QUEUE_EMPTY: 'QUEUE_EMPTY',
   QUEUE_FULL: 'QUEUE_FULL',
   NO_RESULTS: 'NO_RESULTS',
@@ -229,6 +322,12 @@ export const ERROR_CODES = Object.freeze({
   PLAYLIST_FULL: 'PLAYLIST_FULL',
   PLAYLIST_SONG_NOT_FOUND: 'PLAYLIST_SONG_NOT_FOUND',
   INVALID_IDLE_TIMEOUT: 'INVALID_IDLE_TIMEOUT',
+  INVALID_SLEEP_TIMER: 'INVALID_SLEEP_TIMER',
+  INVALID_CHANNEL: 'INVALID_CHANNEL',
+  CHANNEL_ALREADY_RESTRICTED: 'CHANNEL_ALREADY_RESTRICTED',
+  CHANNEL_NOT_RESTRICTED: 'CHANNEL_NOT_RESTRICTED',
+  RESTRICTED_CHANNELS_EMPTY: 'RESTRICTED_CHANNELS_EMPTY',
+  CHANNEL_NOT_ALLOWED: 'CHANNEL_NOT_ALLOWED',
   ADMIN_PERMISSION: 'ADMIN_PERMISSION',
   STORAGE_FAILED: 'STORAGE_FAILED',
 });

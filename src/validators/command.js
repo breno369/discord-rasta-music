@@ -3,6 +3,7 @@ import {
   INVALID_LOOP_MODE_ERROR,
   INVALID_QUERY_ERROR,
   INVALID_QUEUE_POSITION_ERROR,
+  INVALID_SLEEP_TIMER_ERROR,
   INVALID_VOLUME_ERROR,
   INSUFFICIENT_UPCOMING_ERROR,
 } from '../constants/errors.js';
@@ -13,6 +14,8 @@ import {
   MAX_VOLUME,
   MIN_QUEUE_POSITION,
   MIN_VOLUME,
+  SLEEP_TIMER_OFF_MINUTES,
+  MAX_SLEEP_TIMER_MINUTES,
 } from '../constants/settings.js';
 
 export class ValidationError extends Error {
@@ -70,4 +73,17 @@ export function validateAudioFilter(filter) {
   }
 
   return filter;
+}
+
+// `0` cancela o `/sleeptimer`; `1`–`480` minutos agendam o término.
+export function validateSleepTimer(minutes) {
+  const isValid =
+    Number.isInteger(minutes) &&
+    (minutes === SLEEP_TIMER_OFF_MINUTES || (minutes >= 1 && minutes <= MAX_SLEEP_TIMER_MINUTES));
+
+  if (!isValid) {
+    throw new ValidationError(ERROR_CODES.INVALID_SLEEP_TIMER, INVALID_SLEEP_TIMER_ERROR);
+  }
+
+  return minutes;
 }

@@ -14,7 +14,9 @@ const {
   getAudioFilters,
   isValidAudioFilter,
   normalizeAudioFilter,
+  normalizePlaybackSpeed,
 } = await import('../src/audio/filters.js');
+const { AUDIO_FILTER_CHOICES } = await import('../src/constants/commands.js');
 const { clampVolume, toScalarVolume } = await import('../src/audio/volume.js');
 const {
   AUDIO_FILTER_PRESETS,
@@ -79,6 +81,44 @@ describe('audio filters', () => {
     const chain = buildFfmpegFilterChain(AUDIO_FILTERS.NIGHTCORE);
 
     assert.equal(chain.match(/volume=/g)?.length, 1);
+  });
+
+  it('inclui os presets extras e velocidade no catálogo', () => {
+    for (const filter of [
+      AUDIO_FILTERS.KARAOKE,
+      AUDIO_FILTERS.LOFI,
+      AUDIO_FILTERS.SLOWMODE,
+      AUDIO_FILTERS.CHIPMUNK,
+      AUDIO_FILTERS.EARRAPE,
+      AUDIO_FILTERS.SPEED,
+    ]) {
+      assert.equal(isValidAudioFilter(filter), true, filter);
+      assert.ok(getAudioFilters().includes(filter), filter);
+    }
+
+    // Todo preset escolhível precisa estar no cardápio do /filter.
+    assert.deepEqual(
+      new Set(AUDIO_FILTER_CHOICES.map((choice) => choice.value)),
+      new Set(getAudioFilters()),
+    );
+  });
+
+  it('anexa o atempo da velocidade depois do preset', () => {
+    assert.equal(
+      buildFfmpegFilterChain(AUDIO_FILTERS.LOFI, 1, 1.5),
+      'highpass=f=200,lowpass=f=3000,volume=0.8,atempo=1.5,volume=1',
+    );
+    assert.equal(buildFfmpegFilterChain(AUDIO_FILTERS.OFF, 1, 0.5), 'atempo=0.5,volume=1');
+    assert.equal(buildFfmpegFilterChain(AUDIO_FILTERS.OFF, 1, 1), 'volume=1');
+    assert.equal(buildFfmpegFilterChain(AUDIO_FILTERS.OFF, 1, 3), 'volume=1');
+    assert.equal(buildFfmpegFilterChain(AUDIO_FILTERS.OFF, 1, Number.NaN), 'volume=1');
+  });
+
+  it('normaliza a velocidade para o intervalo 0.5–2.0', () => {
+    assert.equal(normalizePlaybackSpeed(1.25), 1.25);
+    assert.equal(normalizePlaybackSpeed(0.4), 1);
+    assert.equal(normalizePlaybackSpeed(2.1), 1);
+    assert.equal(normalizePlaybackSpeed('nope'), 1);
   });
 });
 

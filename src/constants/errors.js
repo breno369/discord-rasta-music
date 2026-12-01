@@ -95,7 +95,20 @@ export const METADATA_CACHE_HIT_DEBUG = 'Serving metadata from the persistent ca
 export const AUDIO_CACHE_MAINTAIN_FAILED_WARNING = 'Failed to maintain the audio cache.';
 
 export const PREVIOUS_SONG_UNAVAILABLE_ERROR = 'There is no previous song in the session.';
+export const INVALID_SEEK_TIME_ERROR =
+  'The seek time is not a valid mm:ss, hh:mm:ss or seconds value.';
+export const SEEK_OUT_OF_BOUNDS_ERROR = 'The seek time is outside the current song duration.';
+export const SEEK_FAILED_ERROR = 'Failed to seek the current song.';
+export const SEEK_APPLIED_INFO = 'Playback position changed for the guild.';
+export const DIRECT_MESSAGE_FAILED_ERROR = 'Failed to send the current song by direct message.';
+export const DIRECT_MESSAGE_SENT_INFO = 'Current song sent by direct message.';
 export const AUDIO_FILTER_APPLIED_INFO = 'Audio filter applied to the guild.';
+export const QUEUE_SKIPPED_TO_INFO = 'Queue advanced to the requested position.';
+export const QUEUE_DUPLICATES_REMOVED_INFO = 'Duplicate upcoming songs removed.';
+export const TRACK_REPLAYED_INFO = 'Current song replayed from the start.';
+export const TRACK_INSERTED_INFO = 'Song inserted at the top of the queue.';
+export const PLAYBACK_POSITION_UNAVAILABLE_WARNING =
+  'Playback position is unavailable without an active resource.';
 
 export const CACHE_READ_FAILED_WARNING = 'Failed to read the metadata cache entry.';
 export const CACHE_WRITE_FAILED_WARNING = 'Failed to persist the metadata cache entry.';
@@ -105,3 +118,29 @@ export const CACHE_AUDIO_EVICTED_DEBUG = 'Audio cache entry evicted.';
 export const VERSION_DETECTION_FAILED_WARNING = 'Failed to detect an external binary version.';
 export const VERSION_DETECTION_INFO = 'External binary versions detected.';
 export const STATS_COLLECTED_INFO = 'Diagnostics collected.';
+
+export const INVALID_SLEEP_TIMER_ERROR = 'The sleep timer duration is outside the allowed range.';
+export const INVALID_CHANNEL_ERROR = 'The target channel is not a valid text channel.';
+export const CHANNEL_ALREADY_RESTRICTED_ERROR =
+  'The channel is already allowed for music commands.';
+export const CHANNEL_NOT_RESTRICTED_ERROR = 'The channel is not in the allowed music channels.';
+export const RESTRICTED_CHANNELS_EMPTY_ERROR = 'There are no restricted music channels.';
+export const CHANNEL_NOT_ALLOWED_ERROR = 'The current channel is not allowed for music commands.';
+export const SLEEP_TIMER_SCHEDULED_INFO = 'Sleep timer scheduled for the guild.';
+export const SLEEP_TIMER_CANCELLED_INFO = 'Sleep timer cancelled for the guild.';
+export const SLEEP_TIMER_EXPIRED_INFO = 'Sleep timer expired; playback stopped.';
+export const AUTOPLAY_TOGGLED_INFO = 'Autoplay toggled for the guild.';
+export const AUTOPLAY_NO_RECOMMENDATION_WARNING =
+  'Autoplay could not find a new recommended track.';
+export const AUTOPLAY_QUEUED_INFO = 'Autoplay queued a recommended track.';
+export const TWENTY_FOUR_SEVEN_TOGGLED_INFO = '24/7 mode toggled for the guild.';
+export const ANNOUNCE_TOGGLED_INFO = 'Now playing announcements toggled for the guild.';
+export const RESTRICTED_CHANNELS_UPDATED_INFO = 'Allowed music channels updated for the guild.';
+export const PANEL_UPDATED_INFO = 'Music panel updated by the user.';
+export const PANEL_SEND_FAILED_WARNING = 'Failed to send the music panel message.';
+export const GUILD_SETTINGS_UNAVAILABLE_WARNING =
+  'Guild settings could not be loaded; using defaults.';
+export const IDLE_EXPIRY_AUTOLEAVE_SKIPPED_INFO =
+  'Idle expiry ignored because 24/7 mode is enabled.';
+export const RESTRICTED_CHANNELS_LOAD_FAILED_WARNING =
+  'Failed to load allowed music channels; allowing the command.';
