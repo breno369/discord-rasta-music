@@ -12,12 +12,17 @@ import {
   NO_ACTIVE_PLAYER_RESPONSE,
   NO_BOT_PERMISSIONS_RESPONSE,
   NO_CURRENT_SONG_RESPONSE,
+  NO_RESULTS_RESPONSE,
   NO_VOICE_CHANNEL_RESPONSE,
   PLAYBACK_FAILED_RESPONSE,
   PLAY_QUERY_OPTION_NAME,
+  PLAY_SOURCE_OPTION_NAME,
   QUEUE_EMPTY_RESPONSE,
   QUEUE_FULL_RESPONSE,
   QUEUE_POSITION_OPTION_NAME,
+  SEARCH_QUERY_OPTION_NAME,
+  SEARCH_RESULT_OPTION_VALUE,
+  SEARCH_SOURCE_OPTION_NAME,
   SOURCE_FAILED_RESPONSE,
   UNSUPPORTED_SOURCE_RESPONSE,
   VOICE_CHANNEL_MISMATCH_RESPONSE,
@@ -25,8 +30,10 @@ import {
   VOLUME_LEVEL_OPTION_NAME,
 } from '../constants/commands.js';
 import {
+  NO_RESULTS_ERROR,
   PLAYBACK_ERROR,
   QUEUE_FULL_ERROR,
+  SEARCH_SELECTION_FAILED_ERROR,
   SERVICE_FAILED_ERROR,
   SOURCE_RESOLUTION_ERROR,
   STREAM_RESOLUTION_ERROR,
@@ -39,10 +46,20 @@ import {
   PLAYER_STATES,
   QUEUE_DISPLAY_LIMIT,
   RESULT_CODES,
+  SEARCH_MENU_TIMEOUT_MS,
+  SEARCH_RESULTS_LIMIT,
+  SOURCE_AUTO,
+  SOURCES,
 } from '../constants/settings.js';
 import { resolve as resolveAudioInput } from '../download/downloader.js';
 import { destroyGuild, ensureGuild, getGuild } from '../models/guild.js';
-import { resolveInput } from '../sources/index.js';
+import { Song } from '../models/song.js';
+import {
+  detectSource,
+  resolveInput,
+  resolveSearchSource,
+  searchRecords,
+} from '../sources/index.js';
 import { logger } from '../utils/logger.js';
 import { validateVoiceChannel, validateVoiceState } from '../validators/channel.js';
 import {
@@ -75,6 +92,7 @@ const RESPONSE_MESSAGES = Object.freeze({
   [ERROR_CODES.INVALID_VOLUME]: INVALID_VOLUME_RESPONSE,
   [ERROR_CODES.QUEUE_EMPTY]: QUEUE_EMPTY_RESPONSE,
   [ERROR_CODES.QUEUE_FULL]: QUEUE_FULL_RESPONSE,
+  [ERROR_CODES.NO_RESULTS]: NO_RESULTS_RESPONSE,
   [ERROR_CODES.SOURCE_FAILED]: SOURCE_FAILED_RESPONSE,
   [ERROR_CODES.DOWNLOAD_FAILED]: DOWNLOAD_FAILED_RESPONSE,
   [ERROR_CODES.VOICE_FAILED]: VOICE_FAILED_RESPONSE,
@@ -82,6 +100,7 @@ const RESPONSE_MESSAGES = Object.freeze({
 });
 
 const playLocks = new Map();
+const pendingSelections = new Map();
 
 function withGuildLock(guildId, operation) {
   const previous = playLocks.get(guildId) ?? Promise.resolve();
@@ -145,9 +164,9 @@ async function guard(operation) {
   }
 }
 
-async function resolveSongs(input, requestedBy) {
+async function resolveSongs(input, requestedBy, source = SOURCE_AUTO) {
   try {
-    return await resolveInput(input, { requestedBy });
+    return await resolveInput(input, { requestedBy, source });
   } catch (error) {
     const code =
       error?.code === ERROR_CODES.UNSUPPORTED_SOURCE
@@ -158,6 +177,38 @@ async function resolveSongs(input, requestedBy) {
 
     throw new SessionError(code, message, error);
   }
+}
+
+async function searchCandidates(query, requestedBy, source, limit = SEARCH_RESULTS_LIMIT) {
+  try {
+    return await searchRecords(query, source, requestedBy, limit);
+  } catch (error) {
+    if (error instanceof SessionError) {
+      throw error;
+    }
+
+    throw new SessionError(ERROR_CODES.SOURCE_FAILED, SOURCE_RESOLUTION_ERROR, error);
+  }
+}
+
+function requireResults(records) {
+  if (records.length === 0) {
+    throw new SessionError(ERROR_CODES.NO_RESULTS, NO_RESULTS_ERROR);
+  }
+
+  return records;
+}
+
+async function resolveSearchResults(query, requestedBy, source) {
+  return requireResults(await searchCandidates(query, requestedBy, source));
+}
+
+async function syncSearchResults(query, requestedBy, limit) {
+  return searchCandidates(query, requestedBy, SOURCES.YOUTUBE, limit).catch((error) => {
+    logger.warn({ err: error }, SEARCH_SELECTION_FAILED_ERROR);
+
+    return [];
+  });
 }
 
 async function resolveStream(song) {
@@ -215,66 +266,278 @@ function buildPlayResult({ playlistName, songs, addedCount }) {
   return { ok: true, code: RESULT_CODES.PLAY_ADDED, song: songs[0] };
 }
 
-export function play(interaction) {
+async function startPlayback(player, currentSong) {
+  try {
+    const { audioInput } = await resolveStream(currentSong);
+
+    await player.play(currentSong, audioInput);
+  } catch (error) {
+    player.skip();
+    throw error;
+  }
+}
+
+// O vídeo escolhido entra na fila como Song própria: o Downloader tenta a URL
+// preferida e, se o yt-dlp falhar (restrição de idade, por exemplo), pode cair
+// para as alternativas mantidas em `fallbackUrls`.
+function toPreferredSong(song, video) {
+  if (!video?.url) {
+    return song;
+  }
+
+  const { alternateUrls, ...rest } = song;
+  const fallbackUrls = [song.url, ...(alternateUrls ?? [])].filter((url) => url !== video.url);
+
+  return new Song({
+    ...rest,
+    id: song.id,
+    url: video.url,
+    thumbnail: song.thumbnail || video.thumbnail,
+    fallbackUrls,
+  });
+}
+
+async function enqueueAndPlay(interaction, player, resolved) {
+  const { guildId } = interaction;
+  const { playlistName, songs } = resolved;
+  const addedCount = queueService.addSongs(guildId, songs);
+
+  if (addedCount === 0) {
+    throw new SessionError(ERROR_CODES.QUEUE_FULL, QUEUE_FULL_ERROR);
+  }
+
+  queueService.promoteCurrent(guildId);
+
+  const isIdle = !player.isBusy() && player.getState() === PLAYER_STATES.IDLE;
+  const currentSong = isIdle ? player.getCurrentSong() : null;
+
+  if (currentSong) {
+    try {
+      await startPlayback(player, currentSong);
+    } catch (error) {
+      if (player.getState() === PLAYER_STATES.IDLE && !player.isBusy()) {
+        player.skip();
+      }
+
+      throw error;
+    }
+  }
+
+  return buildPlayResult({ playlistName, songs, addedCount });
+}
+
+async function preparePlayer(interaction) {
+  const channel = validateVoiceChannel(interaction);
+  validateBotPermissions(channel);
+
+  const { guildId } = interaction;
+  const existing = getGuild(guildId)?.getPlayer();
+  const player = existing ?? (await createSession(interaction, channel));
+
+  if (existing) {
+    validateVoiceState(interaction, getVoiceChannelId(guildId));
+  }
+
+  player.cancelIdleTimer();
+
+  return player;
+}
+
+function playResolved(interaction, resolveSongsToPlay) {
   return withGuildLock(interaction.guildId, () =>
     guard(async () => {
-      const query = validateQuery(interaction.options.getString(PLAY_QUERY_OPTION_NAME));
-      const input = validatePlayInput(query);
-      const channel = validateVoiceChannel(interaction);
-      validateBotPermissions(channel);
+      const player = await preparePlayer(interaction);
+      const resolved = await resolveSongsToPlay();
 
-      const { guildId } = interaction;
-      let player = getGuild(guildId)?.getPlayer();
+      return enqueueAndPlay(interaction, player, resolved);
+    }),
+  );
+}
 
-      if (player) {
-        validateVoiceState(interaction, getVoiceChannelId(guildId));
-      } else {
-        player = await createSession(interaction, channel);
+export function play(interaction) {
+  return playResolved(interaction, () => {
+    const query = validateQuery(interaction.options.getString(PLAY_QUERY_OPTION_NAME));
+    const source = interaction.options.getString(PLAY_SOURCE_OPTION_NAME) ?? SOURCE_AUTO;
+
+    return resolveSongs(validatePlayInput(query), interaction.user.id, source);
+  });
+}
+
+export function search(interaction) {
+  return guard(async () => {
+    const query = validateQuery(interaction.options.getString(SEARCH_QUERY_OPTION_NAME));
+    const requested = interaction.options.getString(SEARCH_SOURCE_OPTION_NAME) ?? SOURCES.YOUTUBE;
+    const source = resolveSearchSource(detectSource(query), requested);
+    const results = await resolveSearchResults(query, interaction.user.id, source);
+
+    return { ok: true, code: RESULT_CODES.SEARCH_RESULTS, source, query, results };
+  });
+}
+
+// Guarda a busca para que o clique no menu saiba qual vídeo adicionar; o mesmo
+// registro também serve de estado de erro para botões e menus.
+export function registerSearchSelection(interaction, result, { customId }) {
+  registerSelection(customId, interaction.user.id, {
+    customId,
+    stage: 'results',
+    query: result.query,
+    source: result.source,
+    results: toMenuResults(result.results),
+    errorState: { content: COMMAND_FAILURE_RESPONSE },
+  });
+}
+
+export function registerSelection(customId, ownerId, record) {
+  const timer = setTimeout(() => {
+    discardSelection(customId);
+  }, SEARCH_MENU_TIMEOUT_MS);
+
+  timer.unref();
+  pendingSelections.set(customId, { ownerId, ...record, claimed: false, timer });
+}
+
+export function discardSelection(customId) {
+  const selection = pendingSelections.get(customId);
+
+  if (!selection) {
+    return;
+  }
+
+  clearTimeout(selection.timer);
+  pendingSelections.delete(customId);
+}
+
+export function getSelection(customId) {
+  return pendingSelections.get(customId) ?? null;
+}
+
+// `claimed` impede que dois cliques simultâneos no mesmo menu adicionem a música
+// duas vezes; o estado é liberado pelo discard ao concluir a operação.
+export function claimSelection(customId) {
+  const selection = pendingSelections.get(customId);
+
+  if (!selection || selection.claimed) {
+    return false;
+  }
+
+  selection.claimed = true;
+
+  return true;
+}
+
+export function updateSelection(customId, changes) {
+  const selection = pendingSelections.get(customId);
+
+  if (!selection) {
+    return false;
+  }
+
+  // customId e ownerId identificam a seleção e não podem ser sobrescritos.
+  const { customId: _customId, ownerId: _ownerId, timer: _timer, ...rest } = changes;
+
+  Object.assign(selection, rest);
+
+  return true;
+}
+
+export function playSong(interaction, song) {
+  return playResolved(interaction, () => ({ playlistName: null, songs: [song] }));
+}
+
+// Campos usados só durante a busca/confirmação não entram na fila.
+function withoutSearchFlags(song) {
+  const { alternateUrls: _alternateUrls, ...rest } = song;
+
+  return new Song(rest);
+}
+
+function getPreferredVideo(selection) {
+  return (
+    selection.results.find((result) => result.video.id === selection.preferredVideoId)?.video ??
+    selection.results[0]?.video ??
+    null
+  );
+}
+
+function resolveSelectedSong(selection) {
+  return toPreferredSong(
+    withoutSearchFlags(selection.results[0].song),
+    getPreferredVideo(selection),
+  );
+}
+
+// O menu identifica cada opção pelo índice do resultado; o vídeo correspondente
+// é o que efetivamente toca ao confirmar.
+function toMenuResults(records) {
+  return records.map((record, index) => ({
+    song: record.song,
+    video: record.video,
+    value: `${SEARCH_RESULT_OPTION_VALUE}:${index}`,
+  }));
+}
+
+function toConfirmSelection(selection, records) {
+  const results = toMenuResults(records);
+  const preferred = results[0]?.video.id ?? selection.preferredVideoId ?? null;
+
+  return { ...selection, results, preferredVideoId: preferred };
+}
+
+// A confirmação só vale para o menu de resultados: o YouTube devolve a página de
+// busca nos componentes, então os vídeos são lidos da API e o primeiro vira o
+// vídeo padrão, que a reprodução usa mesmo se estiver restrito (o downloader cai
+// para os próximos, e o serviço para o SoundCloud).
+export function syncConfirmation(interaction, selection, customId) {
+  return guard(async () => {
+    const records =
+      selection.source === SOURCES.YOUTUBE
+        ? await syncSearchResults(selection.query, interaction.user.id)
+        : [];
+    const synced = records.length > 0 ? toConfirmSelection(selection, records) : selection;
+    const confirmation = registerConfirmation(synced, customId);
+
+    return { ok: confirmation !== null };
+  });
+}
+
+// A confirmação é o mesmo registro de seleção com um customId próprio; só o
+// menu de resultados original carrega o `stage: 'results'`.
+function registerConfirmation(selection, customId) {
+  registerSelection(customId, selection.ownerId, {
+    ...selection,
+    customId,
+    stage: 'confirm',
+    // O primeiro vídeo é o resultado principal da busca e a escolha padrão.
+    preferredVideoId: selection.preferredVideoId ?? selection.results[0]?.video.id ?? null,
+  });
+
+  return getSelection(customId);
+}
+
+function buildSongs(selection) {
+  return [resolveSelectedSong(selection)];
+}
+
+// A busca já está concluída: a fila recebe o vídeo escolhido pelo menu de
+// confirmação, sem nova consulta às plataformas.
+export function enqueueSelection(interaction, customId) {
+  return withGuildLock(interaction.guildId, () =>
+    guard(async () => {
+      const selection = getSelection(customId);
+
+      if (!selection) {
+        throw new SessionError(ERROR_CODES.NO_RESULTS, NO_RESULTS_ERROR);
       }
 
-      player.cancelIdleTimer();
+      const player = await preparePlayer(interaction);
+      const result = await enqueueAndPlay(interaction, player, {
+        playlistName: null,
+        songs: buildSongs(selection),
+      });
 
-      try {
-        const { playlistName, songs } = await resolveSongs(input, interaction.user.id);
-        const addedCount = queueService.addSongs(guildId, songs);
+      discardSelection(customId);
 
-        if (addedCount === 0) {
-          throw new SessionError(ERROR_CODES.QUEUE_FULL, QUEUE_FULL_ERROR);
-        }
-
-        queueService.promoteCurrent(guildId);
-
-        const result = buildPlayResult({ playlistName, songs, addedCount });
-
-        if (player.isBusy() || player.getState() !== PLAYER_STATES.IDLE) {
-          return result;
-        }
-
-        const currentSong = player.getCurrentSong();
-
-        if (!currentSong) {
-          return result;
-        }
-
-        let audioInput = null;
-
-        try {
-          ({ audioInput } = await resolveStream(currentSong));
-        } catch (error) {
-          player.skip();
-          throw error;
-        }
-
-        await player.play(currentSong, audioInput);
-
-        return result;
-      } catch (error) {
-        if (player.getState() === PLAYER_STATES.IDLE && !player.isBusy()) {
-          player.skip();
-        }
-
-        throw error;
-      }
+      return result;
     }),
   );
 }

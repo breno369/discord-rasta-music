@@ -1,15 +1,33 @@
-import { EmbedBuilder, MessageFlags } from 'discord.js';
+import { randomUUID } from 'node:crypto';
+
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  MessageFlags,
+  StringSelectMenuBuilder,
+} from 'discord.js';
 
 import {
   ALREADY_CONNECTED_RESPONSE,
   COMMAND_FAILURE_RESPONSE,
+  CONFIRM_ACTION_ID_SEPARATOR,
+  CONFIRM_ADD_ACTION,
+  CONFIRM_ADD_LABEL,
+  CONFIRM_EMBED_TITLE,
+  CONFIRM_PROMPT_RESPONSE,
+  CONFIRM_TRACK_INFO_TEMPLATE,
+  CONFIRM_VIDEO_LIST_HEADER,
+  CONFIRM_VIDEO_ITEM_TEMPLATE,
+  CONFIRM_SELECTED_MARKER,
   FAILURE_DETAIL_TEMPLATE,
   JOINED_TEMPLATE,
   LEFT_RESPONSE,
   LOOP_MODE_LABELS,
   LOOP_SET_TEMPLATE,
   PAUSED_RESPONSE,
-  PLAY_ADDED_TEMPLATE,
+  PLAY_EMBED_TITLE,
   PLAY_PLAYLIST_ADDED_TEMPLATE,
   PLAYLIST_FALLBACK_NAME,
   QUEUE_CLEARED_TEMPLATE,
@@ -22,12 +40,49 @@ import {
   QUEUE_SHUFFLED_TEMPLATE,
   QUEUE_UPCOMING_HEADER,
   RESUMED_RESPONSE,
+  SEARCH_EMBED_FOOTER_TEMPLATE,
+  SEARCH_EMBED_TITLE,
+  SEARCH_RESULT_ITEM_TEMPLATE,
+  SEARCH_OPTION_DESCRIPTION_TEMPLATE,
+  SEARCH_OPTION_LABEL_TEMPLATE,
+  SEARCH_SELECT_PLACEHOLDER,
+  SONG_AUTHOR_FIELD_NAME,
+  SONG_DURATION_FIELD_NAME,
+  SONG_SOURCE_FIELD_NAME,
+  SOURCE_LABELS,
   SKIPPED_RESPONSE,
   STOPPED_RESPONSE,
+  UNKNOWN_AUTHOR_LABEL,
+  UNKNOWN_DURATION_LABEL,
+  UNKNOWN_TITLE_LABEL,
   VOLUME_SET_TEMPLATE,
 } from '../../constants/commands.js';
-import { FAILURE_DETAIL_MAX_LENGTH, RESULT_CODES } from '../../constants/settings.js';
-import { formatTemplate, truncateText } from '../../utils/format.js';
+import {
+  CHOICE_BUTTON_ID_PREFIX,
+  EMBED_ACCENT_COLOR,
+  EMBED_DESCRIPTION_MAX_LENGTH,
+  EMBED_FIELD_VALUE_MAX_LENGTH,
+  EMBED_TITLE_MAX_LENGTH,
+  FAILURE_DETAIL_MAX_LENGTH,
+  QUEUE_TITLE_MAX_LENGTH,
+  RESULT_CODES,
+  SEARCH_MENU_ID_PREFIX,
+  SELECT_OPTION_DESCRIPTION_MAX_LENGTH,
+  SELECT_OPTION_LABEL_MAX_LENGTH,
+  SELECT_OPTION_VALUE_MAX_LENGTH,
+} from '../../constants/settings.js';
+import { formatTemplate, formatText, truncateText } from '../../utils/format.js';
+import { formatDuration } from '../../utils/time.js';
+
+const URL_PATTERN = /^https?:\/\//;
+const FAILURE_PAYLOAD = Object.freeze({
+  content: COMMAND_FAILURE_RESPONSE,
+  flags: MessageFlags.Ephemeral,
+});
+
+function isHttpUrl(value) {
+  return URL_PATTERN.test(value ?? '');
+}
 
 function normalizeContent(content) {
   return typeof content === 'string' && content.trim() !== '' ? content : COMMAND_FAILURE_RESPONSE;
@@ -73,6 +128,218 @@ function buildQueueEmbed(queue) {
     });
 }
 
+function getSourceLabel(source) {
+  return SOURCE_LABELS[source] ?? source;
+}
+
+// Arquivos locais usam caminhos no disco, que o Discord não aceita como URL.
+function getPreviewUrl(value) {
+  return isHttpUrl(value) ? value : null;
+}
+
+function formatAuthor(author) {
+  return formatText(author, EMBED_FIELD_VALUE_MAX_LENGTH, UNKNOWN_AUTHOR_LABEL);
+}
+
+function formatTitle(title) {
+  return formatText(title, EMBED_TITLE_MAX_LENGTH, UNKNOWN_TITLE_LABEL);
+}
+
+function formatDurationLabel(duration) {
+  return duration > 0 ? formatDuration(duration) : UNKNOWN_DURATION_LABEL;
+}
+
+function getOptionLabel(song, index) {
+  const label = formatTemplate(SEARCH_OPTION_LABEL_TEMPLATE, {
+    index: index + 1,
+    title: formatTitle(song.title),
+  });
+
+  return formatText(label, SELECT_OPTION_LABEL_MAX_LENGTH, UNKNOWN_TITLE_LABEL);
+}
+
+function getOptionDescription(song) {
+  const description = formatTemplate(SEARCH_OPTION_DESCRIPTION_TEMPLATE, {
+    author: formatAuthor(song.author),
+    duration: formatDurationLabel(song.duration),
+  });
+
+  return formatText(description, SELECT_OPTION_DESCRIPTION_MAX_LENGTH, UNKNOWN_TITLE_LABEL);
+}
+
+function buildSearchMenu(results, customId) {
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(customId)
+    .setPlaceholder(SEARCH_SELECT_PLACEHOLDER);
+
+  results.forEach((result, index) => {
+    menu.addOptions({
+      label: getOptionLabel(result.song, index),
+      description: getOptionDescription(result.song),
+      value: formatText(
+        result.value ?? result.song.id,
+        SELECT_OPTION_VALUE_MAX_LENGTH,
+        String(index),
+      ),
+    });
+  });
+
+  return new ActionRowBuilder().addComponents(menu);
+}
+
+function addSyncedVideo(menu, result, selectedId) {
+  menu.addOptions({
+    label: getOptionLabel(result.video, menu.options.length),
+    description: getOptionDescription(result.video),
+    value: formatText(result.value, SELECT_OPTION_VALUE_MAX_LENGTH, result.value),
+    default: result.video.id === selectedId,
+  });
+}
+
+// O menu da confirmação mostra os vídeos já sincronizados; escolher um deles
+// adiciona a corrida da busca com aquele vídeo preferido.
+function buildSyncPicker({ results, customId, preferredVideoId }) {
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(customId)
+    .setPlaceholder(SEARCH_SELECT_PLACEHOLDER);
+
+  results.forEach((result) => addSyncedVideo(menu, result, preferredVideoId));
+
+  return new ActionRowBuilder().addComponents(menu);
+}
+
+function buildSongEmbed(song) {
+  const thumbnail = getPreviewUrl(song.thumbnail);
+  const pageUrl = getPreviewUrl(song.url);
+  const embed = new EmbedBuilder()
+    .setAuthor({ name: PLAY_EMBED_TITLE })
+    .setTitle(formatTitle(song.title))
+    .setColor(EMBED_ACCENT_COLOR)
+    .addFields(
+      { name: SONG_AUTHOR_FIELD_NAME, value: formatAuthor(song.author), inline: true },
+      {
+        name: SONG_DURATION_FIELD_NAME,
+        value: formatDurationLabel(song.duration),
+        inline: true,
+      },
+      { name: SONG_SOURCE_FIELD_NAME, value: getSourceLabel(song.source), inline: true },
+    );
+
+  if (pageUrl) {
+    embed.setURL(pageUrl);
+  }
+
+  if (thumbnail) {
+    embed.setThumbnail(thumbnail);
+  }
+
+  return embed;
+}
+
+// Cada resultado traz a Song da faixa (metadados oficiais) e o vídeo usado na
+// reprodução; o menu mostra a faixa e o player usa o vídeo.
+function formatSearchItem(result, index) {
+  const { song } = result;
+
+  return formatTemplate(SEARCH_RESULT_ITEM_TEMPLATE, {
+    index: index + 1,
+    title: formatTitle(song.title),
+    author: formatAuthor(song.author),
+    duration: formatDurationLabel(song.duration),
+  });
+}
+
+function buildSearchEmbed(results, source) {
+  const description = results.map(formatSearchItem).join('');
+
+  return new EmbedBuilder()
+    .setTitle(SEARCH_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(truncateText(description.trim(), EMBED_DESCRIPTION_MAX_LENGTH))
+    .setFooter({
+      text: formatTemplate(SEARCH_EMBED_FOOTER_TEMPLATE, { source: getSourceLabel(source) }),
+    });
+}
+
+export function buildSearchPayload(result) {
+  const customId = result.customId ?? `${SEARCH_MENU_ID_PREFIX}${randomUUID()}`;
+  const payload = {
+    embeds: [buildSearchEmbed(result.results, result.source)],
+    components: [buildSearchMenu(result.results, customId)],
+  };
+
+  return { customId, payload };
+}
+
+function buildConfirmEmbed({ results, preferredVideoId }) {
+  const videos = results.map((result) => result.video);
+  const selectedId = preferredVideoId ?? videos[0]?.id;
+  const list = formatTemplate(CONFIRM_VIDEO_LIST_HEADER, { count: videos.length });
+  const items = videos.map((video, index) =>
+    formatTemplate(CONFIRM_VIDEO_ITEM_TEMPLATE, {
+      index: index + 1,
+      marker: video.id === selectedId ? CONFIRM_SELECTED_MARKER : '',
+      author: formatAuthor(video.author),
+      title: truncateText(video.title, QUEUE_TITLE_MAX_LENGTH),
+    }),
+  );
+  const track = results[0].song;
+  const trackInfo = formatTemplate(CONFIRM_TRACK_INFO_TEMPLATE, {
+    title: formatTitle(track.title),
+    author: formatAuthor(track.author),
+    duration: formatDurationLabel(track.duration),
+  });
+  const thumbnail = getPreviewUrl(track.thumbnail || videos[0]?.thumbnail);
+  const embed = new EmbedBuilder()
+    .setAuthor({ name: CONFIRM_EMBED_TITLE })
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(
+      truncateText([trackInfo, list, ...items].join(''), EMBED_DESCRIPTION_MAX_LENGTH),
+    )
+    .setFooter({ text: CONFIRM_PROMPT_RESPONSE });
+
+  if (thumbnail) {
+    embed.setThumbnail(thumbnail);
+  }
+
+  return embed;
+}
+
+// O vídeo marcado é o que entra na fila: "Adicionar" confirma a escolha atual e
+// o menu permite trocar por outro vídeo antes de confirmar.
+function buildConfirmRow(customId) {
+  const add = new ButtonBuilder()
+    .setCustomId(
+      `${CHOICE_BUTTON_ID_PREFIX}${customId}${CONFIRM_ACTION_ID_SEPARATOR}${CONFIRM_ADD_ACTION}`,
+    )
+    .setLabel(CONFIRM_ADD_LABEL)
+    .setStyle(ButtonStyle.Success);
+
+  return new ActionRowBuilder().addComponents(add);
+}
+
+export function buildConfirmPayload(confirmation) {
+  const customId = confirmation.customId ?? `${SEARCH_MENU_ID_PREFIX}${randomUUID()}`;
+
+  return {
+    customId,
+    payload: {
+      embeds: [buildConfirmEmbed(confirmation)],
+      components: [buildSyncPicker({ ...confirmation, customId }), buildConfirmRow(customId)],
+    },
+  };
+}
+
+export function buildSyncPickerPayload(confirmation) {
+  return {
+    customId: confirmation.customId,
+    payload: {
+      embeds: [buildConfirmEmbed(confirmation)],
+      components: [buildSyncPicker(confirmation)],
+    },
+  };
+}
+
 function buildFailureContent(result) {
   const message = normalizeContent(result.message);
 
@@ -97,10 +364,6 @@ const STATIC_MESSAGES = Object.freeze({
 
 function buildDynamicContent(result) {
   switch (result.code) {
-    case RESULT_CODES.PLAY_ADDED:
-      return result.song?.title
-        ? formatTemplate(PLAY_ADDED_TEMPLATE, { title: truncateText(result.song.title) })
-        : null;
     case RESULT_CODES.PLAY_PLAYLIST_ADDED:
       return formatTemplate(PLAY_PLAYLIST_ADDED_TEMPLATE, {
         name: truncateText(result.playlistName || PLAYLIST_FALLBACK_NAME),
@@ -139,6 +402,10 @@ export function buildReply(result) {
     return { embeds: [buildQueueEmbed(result.queue)] };
   }
 
+  if (result.code === RESULT_CODES.PLAY_ADDED && result.song) {
+    return { embeds: [buildSongEmbed(result.song)], flags: MessageFlags.Ephemeral };
+  }
+
   const content = buildDynamicContent(result) ?? STATIC_MESSAGES[result.code];
 
   return {
@@ -147,11 +414,30 @@ export function buildReply(result) {
   };
 }
 
-export async function replyWithResult(interaction, result) {
+// O menu de busca é privado: respostas futuras continuam efêmeras.
+async function replyWithSearchResults(interaction, payload) {
+  const editPayload = { ...payload, flags: MessageFlags.Ephemeral };
+
+  if (interaction.deferred || interaction.replied) {
+    await interaction.editReply(editPayload);
+    return;
+  }
+
+  await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+}
+
+export async function replyWithResult(interaction, result, { onSearchResults } = {}) {
+  if (result.ok && result.code === RESULT_CODES.SEARCH_RESULTS && result.results?.length > 0) {
+    const { customId, payload } = buildSearchPayload(result);
+
+    await replyWithSearchResults(interaction, payload);
+    onSearchResults?.({ customId });
+
+    return;
+  }
+
   const payload = buildReply(result);
-  const safePayload = hasPayload(payload)
-    ? payload
-    : { content: COMMAND_FAILURE_RESPONSE, flags: MessageFlags.Ephemeral };
+  const safePayload = hasPayload(payload) ? payload : FAILURE_PAYLOAD;
 
   if (interaction.deferred || interaction.replied) {
     await interaction.editReply(safePayload);
@@ -159,4 +445,63 @@ export async function replyWithResult(interaction, result) {
   }
 
   await interaction.reply(safePayload);
+}
+
+function getMessageId(interaction) {
+  return interaction.message?.id ?? null;
+}
+
+// O menu original é mantido apenas como prévia; a confirmação é uma mensagem
+// separada e a escolha do vídeo acontece nela.
+export async function replyWithConfirm(interaction, confirmation) {
+  const { customId, payload } = buildConfirmPayload(confirmation);
+  const flags = MessageFlags.Ephemeral;
+
+  if (interaction.deferred || interaction.replied) {
+    await interaction.editReply({ ...payload, flags });
+  } else {
+    await interaction.reply({ ...payload, flags });
+  }
+
+  return { customId, messageId: getMessageId(interaction) };
+}
+
+export async function replyWithSyncPicker(interaction, confirmation) {
+  const { payload } = buildSyncPickerPayload(confirmation);
+
+  await interaction.editReply(payload);
+}
+
+function buildNoticePayload(errorState) {
+  return { content: normalizeContent(errorState?.content) };
+}
+
+// Componentes não aceitam flags: a falha vai como follow-up efêmero e a
+// mensagem da confirmação é desativada para não permitir novo clique.
+export async function dispatchConfirmation(interaction, result, errorState) {
+  if (result.ok) {
+    await interaction.update(buildReply(result));
+
+    return;
+  }
+
+  await interaction.update({ components: [] });
+  await interaction.followUp({ ...buildNoticePayload(errorState), flags: MessageFlags.Ephemeral });
+}
+
+export async function dispatchSyncResult(interaction, result, errorState) {
+  if (result.ok) {
+    await interaction.update(buildReply(result));
+
+    return;
+  }
+
+  await interaction.update({ components: [] });
+  await interaction
+    .followUp({ ...buildNoticePayload(errorState), flags: MessageFlags.Ephemeral })
+    .catch(() => undefined);
+}
+
+export async function rejectStaleInteraction(interaction, errorState) {
+  await interaction.reply({ ...buildNoticePayload(errorState), flags: MessageFlags.Ephemeral });
 }
