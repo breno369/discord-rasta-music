@@ -1,4 +1,4 @@
-import { LOOP_MODES, SOURCE_AUTO, SOURCES } from './settings.js';
+import { ERROR_CODES, LOOP_MODES, SOURCE_AUTO, SOURCES } from './settings.js';
 
 export const PING_COMMAND_NAME = 'ping';
 export const PING_COMMAND_DESCRIPTION = 'Verifica se o bot está respondendo.';
@@ -167,3 +167,145 @@ export const QUEUE_CURRENT_TEMPLATE = '**Tocando:** {title}\n\n';
 export const QUEUE_UPCOMING_HEADER = '**Próximas:**\n';
 export const QUEUE_ITEM_TEMPLATE = '{index}. {title}\n';
 export const QUEUE_FOOTER_TEMPLATE = '{count} música(s) na fila.';
+
+export const HISTORY_COMMAND_NAME = 'history';
+export const HISTORY_COMMAND_DESCRIPTION = 'Mostra ou limpa o histórico de músicas.';
+export const HISTORY_VIEW_SUBCOMMAND = 'ver';
+export const HISTORY_VIEW_SUBCOMMAND_DESCRIPTION = 'Mostra o histórico recente deste servidor.';
+export const HISTORY_CLEAR_SUBCOMMAND = 'limpar';
+export const HISTORY_CLEAR_SUBCOMMAND_DESCRIPTION = 'Limpa o histórico deste servidor.';
+
+export const PLAYLIST_COMMAND_NAME = 'playlist';
+export const PLAYLIST_COMMAND_DESCRIPTION = 'Gerencia playlists salvas deste servidor.';
+export const PLAYLIST_CREATE_SUBCOMMAND = 'criar';
+export const PLAYLIST_CREATE_SUBCOMMAND_DESCRIPTION = 'Cria uma nova playlist.';
+export const PLAYLIST_DELETE_SUBCOMMAND = 'deletar';
+export const PLAYLIST_DELETE_SUBCOMMAND_DESCRIPTION = 'Remove uma playlist.';
+export const PLAYLIST_RENAME_SUBCOMMAND = 'renomear';
+export const PLAYLIST_RENAME_SUBCOMMAND_DESCRIPTION = 'Renomeia uma playlist.';
+export const PLAYLIST_ADD_SUBCOMMAND = 'adicionar';
+export const PLAYLIST_ADD_SUBCOMMAND_DESCRIPTION = 'Adiciona a música atual a uma playlist.';
+export const PLAYLIST_REMOVE_SUBCOMMAND = 'remover';
+export const PLAYLIST_REMOVE_SUBCOMMAND_DESCRIPTION = 'Remove uma música de uma playlist.';
+export const PLAYLIST_LIST_SUBCOMMAND = 'listar';
+export const PLAYLIST_LIST_SUBCOMMAND_DESCRIPTION = 'Lista as playlists salvas.';
+export const PLAYLIST_VIEW_SUBCOMMAND = 'ver';
+export const PLAYLIST_VIEW_SUBCOMMAND_DESCRIPTION = 'Mostra as músicas de uma playlist.';
+export const PLAYLIST_PLAY_SUBCOMMAND = 'tocar';
+export const PLAYLIST_PLAY_SUBCOMMAND_DESCRIPTION = 'Carrega uma playlist na fila.';
+export const PLAYLIST_NAME_OPTION_NAME = 'nome';
+export const PLAYLIST_NAME_OPTION_DESCRIPTION = 'Nome da playlist.';
+export const PLAYLIST_NEW_NAME_OPTION_NAME = 'novo_nome';
+export const PLAYLIST_NEW_NAME_OPTION_DESCRIPTION = 'Novo nome da playlist.';
+export const PLAYLIST_POSITION_OPTION_NAME = 'posicao';
+export const PLAYLIST_POSITION_OPTION_DESCRIPTION =
+  'Posição da música na playlist (começando em 1).';
+
+export const SETTINGS_COMMAND_NAME = 'settings';
+export const SETTINGS_COMMAND_DESCRIPTION = 'Mostra ou altera configurações do servidor.';
+export const SETTINGS_VIEW_SUBCOMMAND = 'ver';
+export const SETTINGS_VIEW_SUBCOMMAND_DESCRIPTION = 'Mostra as configurações atuais do servidor.';
+export const SETTINGS_VOLUME_SUBCOMMAND = 'volume';
+export const SETTINGS_VOLUME_SUBCOMMAND_DESCRIPTION = 'Define o volume padrão da guild.';
+export const SETTINGS_IDLE_SUBCOMMAND = 'idle';
+export const SETTINGS_IDLE_SUBCOMMAND_DESCRIPTION = 'Define o tempo de inatividade em segundos.';
+export const SETTINGS_VOLUME_OPTION_NAME = 'nivel';
+export const SETTINGS_VOLUME_OPTION_DESCRIPTION = 'Volume padrão (0-100).';
+export const SETTINGS_IDLE_OPTION_NAME = 'segundos';
+export const SETTINGS_IDLE_OPTION_DESCRIPTION = 'Tempo de inatividade antes de desconectar.';
+
+export const HISTORY_EMBED_TITLE = 'Histórico de reprodução';
+export const HISTORY_EMPTY_RESPONSE = 'O histórico deste servidor está vazio.';
+export const HISTORY_CLEARED_RESPONSE = 'Histórico limpo com sucesso.';
+export const HISTORY_FOOTER_TEMPLATE = '{count} música(s) no histórico.';
+
+export const PLAYLIST_CREATED_TEMPLATE = 'Playlist **{name}** criada.';
+export const PLAYLIST_DELETED_TEMPLATE = 'Playlist **{name}** removida.';
+export const PLAYLIST_RENAMED_TEMPLATE = 'Playlist **{oldName}** renomeada para **{newName}**.';
+export const PLAYLIST_SONG_ADDED_TEMPLATE = 'Música **{title}** adicionada à playlist **{name}**.';
+export const PLAYLIST_SONG_REMOVED_TEMPLATE = 'Música **{title}** removida da playlist **{name}**.';
+export const PLAYLIST_EMPTY_RESPONSE = 'Nenhuma playlist salva neste servidor.';
+export const PLAYLIST_NOT_FOUND_RESPONSE = 'Playlist não encontrada.';
+export const PLAYLIST_ALREADY_EXISTS_RESPONSE = 'Já existe uma playlist com esse nome.';
+export const PLAYLIST_FULL_RESPONSE = 'Essa playlist atingiu o limite máximo de músicas.';
+export const PLAYLIST_SONG_NOT_FOUND_RESPONSE = 'A posição informada não existe nessa playlist.';
+export const INVALID_PLAYLIST_NAME_RESPONSE = 'Informe um nome de playlist válido.';
+export const INVALID_IDLE_TIMEOUT_RESPONSE = 'O tempo de inatividade informado é inválido.';
+export const ADMIN_PERMISSION_RESPONSE =
+  'Apenas o dono do servidor, administradores ou membros com permissão para gerenciar o servidor podem alterar as configurações.';
+export const STORAGE_FAILED_RESPONSE = 'Não foi possível acessar os dados persistidos.';
+export const PLAYLIST_LIST_EMBED_TITLE = 'Playlists salvas';
+export const PLAYLIST_DETAILS_EMBED_TITLE = 'Playlist: {name}';
+export const PLAYLIST_LOADED_TEMPLATE =
+  'Playlist **{name}** carregada: {count} faixa(s) enfileirada(s).';
+export const PLAYLIST_SONGS_EMPTY_RESPONSE = 'Essa playlist está vazia.';
+
+export const SETTINGS_EMBED_TITLE = 'Configurações do servidor';
+export const SETTINGS_VIEW_TEMPLATE =
+  'Volume padrão: **{volume}%**\nTempo de inatividade: **{idleSeconds}s**';
+export const SETTINGS_UPDATED_TEMPLATE =
+  'Configurações atualizadas. Volume padrão: **{volume}%**. Inatividade: **{idleSeconds}s**.';
+
+export const HELP_COMMAND_NAME = 'help';
+export const HELP_COMMAND_DESCRIPTION =
+  'Lista os comandos disponíveis ou mostra os detalhes de um comando.';
+export const HELP_COMMAND_OPTION_NAME = 'comando';
+export const HELP_COMMAND_OPTION_DESCRIPTION = 'Nome do comando que deseja consultar.';
+export const HELP_EMBED_TITLE = 'Comandos disponíveis';
+export const HELP_EMBED_FOOTER_TEMPLATE = '{count} comando(s) disponível(is).';
+export const HELP_DETAILS_TITLE_TEMPLATE = '/{command}';
+export const HELP_DETAILS_CATEGORY_FIELD_NAME = 'Categoria';
+export const HELP_DETAILS_SUBCOMMANDS_FIELD_NAME = 'Subcomandos';
+export const HELP_DETAILS_OPTIONS_FIELD_NAME = 'Opções';
+export const HELP_DETAILS_USAGE_FIELD_NAME = 'Uso';
+export const HELP_COMMAND_USAGE_TEMPLATE = '/{command}';
+export const HELP_DETAILS_USAGE_TEMPLATE = '/{command} {arguments}';
+export const HELP_SUBCOMMAND_ITEM_TEMPLATE = '/{command} {subcommand} — {description}';
+export const HELP_OPTION_ITEM_TEMPLATE = '{name} — {description}';
+export const HELP_FALLBACK_DESCRIPTION = 'Sem descrição disponível.';
+export const HELP_UNKNOWN_COMMAND_TEMPLATE = 'Comando `{command}` não encontrado.';
+
+export const HELP_CATEGORY_LABELS = Object.freeze({
+  music: 'Música',
+  queue: 'Fila',
+  admin: 'Administração',
+  utility: 'Utilidades',
+});
+export const HELP_CATEGORY_ORDER = Object.freeze(['music', 'queue', 'admin', 'utility']);
+export const HELP_COMMAND_CATEGORIES = Object.freeze({
+  [PLAY_COMMAND_NAME]: 'music',
+  [SEARCH_COMMAND_NAME]: 'music',
+  [PAUSE_COMMAND_NAME]: 'music',
+  [RESUME_COMMAND_NAME]: 'music',
+  [SKIP_COMMAND_NAME]: 'music',
+  [STOP_COMMAND_NAME]: 'music',
+  [LOOP_COMMAND_NAME]: 'music',
+  [VOLUME_COMMAND_NAME]: 'music',
+  [JOIN_COMMAND_NAME]: 'music',
+  [LEAVE_COMMAND_NAME]: 'music',
+  [QUEUE_COMMAND_NAME]: 'queue',
+  [QUEUE_REMOVE_COMMAND_NAME]: 'queue',
+  [QUEUE_CLEAR_COMMAND_NAME]: 'queue',
+  [QUEUE_SHUFFLE_COMMAND_NAME]: 'queue',
+  [HISTORY_COMMAND_NAME]: 'queue',
+  [PLAYLIST_COMMAND_NAME]: 'queue',
+  [SETTINGS_COMMAND_NAME]: 'admin',
+  [PING_COMMAND_NAME]: 'utility',
+  [HELP_COMMAND_NAME]: 'utility',
+});
+
+export const VALIDATION_RESPONSES = Object.freeze({
+  [ERROR_CODES.BOT_PERMISSIONS]: NO_BOT_PERMISSIONS_RESPONSE,
+  [ERROR_CODES.INVALID_QUERY]: INVALID_QUERY_RESPONSE,
+  [ERROR_CODES.UNSUPPORTED_SOURCE]: UNSUPPORTED_SOURCE_RESPONSE,
+  [ERROR_CODES.NO_ACTIVE_PLAYER]: NO_ACTIVE_PLAYER_RESPONSE,
+  [ERROR_CODES.NO_CURRENT_SONG]: NO_CURRENT_SONG_RESPONSE,
+  [ERROR_CODES.INVALID_PLAYER_STATE]: INVALID_STATE_RESPONSE,
+  [ERROR_CODES.INVALID_QUEUE_POSITION]: INVALID_QUEUE_POSITION_RESPONSE,
+  [ERROR_CODES.INSUFFICIENT_UPCOMING]: INSUFFICIENT_UPCOMING_RESPONSE,
+  [ERROR_CODES.INVALID_LOOP_MODE]: INVALID_LOOP_MODE_RESPONSE,
+  [ERROR_CODES.INVALID_VOLUME]: INVALID_VOLUME_RESPONSE,
+  [ERROR_CODES.INVALID_PLAYLIST_NAME]: INVALID_PLAYLIST_NAME_RESPONSE,
+  [ERROR_CODES.INVALID_IDLE_TIMEOUT]: INVALID_IDLE_TIMEOUT_RESPONSE,
+  [ERROR_CODES.ADMIN_PERMISSION]: ADMIN_PERMISSION_RESPONSE,
+});

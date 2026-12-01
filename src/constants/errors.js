@@ -15,6 +15,7 @@ export const EVENT_HANDLER_FAILED_ERROR = 'Failed to handle a Discord event.';
 export const COMMAND_LOAD_FAILED_ERROR = 'Failed to load a slash command.';
 export const COMMAND_REGISTRATION_FAILED_ERROR = 'Failed to register slash commands.';
 export const INTERACTION_ROUTING_FAILED_ERROR = 'Failed to route the Discord interaction.';
+export const VALIDATION_FAILED_WARNING = 'Command validation failed.';
 
 export const UNKNOWN_COMMAND_WARNING = 'Received an interaction for an unknown command.';
 
@@ -70,3 +71,16 @@ export const YOUTUBE_URL_ORDER_WARNING =
 export const YOUTUBE_CANDIDATE_SKIPPED_WARNING = 'Skipped an unavailable YouTube search candidate.';
 export const SPOTIFY_SOUNDCLOUD_FALLBACK_WARNING =
   'Falling back to SoundCloud to resolve a Spotify track.';
+export const STORAGE_READ_FAILED_ERROR = 'Failed to read persisted storage data.';
+export const STORAGE_WRITE_FAILED_ERROR = 'Failed to write persisted storage data.';
+export const HISTORY_OPERATION_FAILED_ERROR = 'Failed to execute a history operation.';
+export const PLAYLIST_OPERATION_FAILED_ERROR = 'Failed to execute a playlist operation.';
+export const SETTINGS_OPERATION_FAILED_ERROR = 'Failed to execute a settings operation.';
+export const INVALID_HISTORY_LIMIT_ERROR = 'The history limit is outside the allowed range.';
+export const INVALID_PLAYLIST_NAME_ERROR = 'The playlist name is invalid.';
+export const PLAYLIST_NOT_FOUND_ERROR = 'The playlist was not found.';
+export const PLAYLIST_ALREADY_EXISTS_ERROR = 'A playlist with this name already exists.';
+export const PLAYLIST_FULL_ERROR = 'The playlist has reached its maximum size.';
+export const PLAYLIST_SONG_NOT_FOUND_ERROR = 'The playlist song was not found.';
+export const INVALID_IDLE_TIMEOUT_ERROR = 'The idle timeout is outside the allowed range.';
+export const ADMIN_PERMISSION_ERROR = 'The user does not have administrator permissions.';
