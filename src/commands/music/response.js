@@ -17,11 +17,15 @@ import {
   CONFIRM_ADD_LABEL,
   CONFIRM_EMBED_TITLE,
   CONFIRM_PROMPT_RESPONSE,
-  CONFIRM_TRACK_INFO_TEMPLATE,
-  CONFIRM_VIDEO_LIST_HEADER,
-  CONFIRM_VIDEO_ITEM_TEMPLATE,
   CONFIRM_SELECTED_MARKER,
+  CONFIRM_TRACK_INFO_TEMPLATE,
+  CONFIRM_VIDEO_ITEM_TEMPLATE,
+  CONFIRM_VIDEO_LIST_HEADER,
   FAILURE_DETAIL_TEMPLATE,
+  HISTORY_CLEARED_RESPONSE,
+  HISTORY_EMBED_TITLE,
+  HISTORY_EMPTY_RESPONSE,
+  HISTORY_FOOTER_TEMPLATE,
   JOINED_TEMPLATE,
   LEFT_RESPONSE,
   LOOP_MODE_LABELS,
@@ -30,7 +34,17 @@ import {
   PLAY_EMBED_TITLE,
   PLAY_PLAYLIST_ADDED_TEMPLATE,
   PLAYBACK_FAILED_RESPONSE,
+  PLAYLIST_CREATED_TEMPLATE,
+  PLAYLIST_DELETED_TEMPLATE,
+  PLAYLIST_DETAILS_EMBED_TITLE,
+  PLAYLIST_EMPTY_RESPONSE,
   PLAYLIST_FALLBACK_NAME,
+  PLAYLIST_LIST_EMBED_TITLE,
+  PLAYLIST_LOADED_TEMPLATE,
+  PLAYLIST_RENAMED_TEMPLATE,
+  PLAYLIST_SONG_ADDED_TEMPLATE,
+  PLAYLIST_SONG_REMOVED_TEMPLATE,
+  PLAYLIST_SONGS_EMPTY_RESPONSE,
   QUEUE_CLEARED_TEMPLATE,
   QUEUE_CURRENT_TEMPLATE,
   QUEUE_EMBED_TITLE,
@@ -43,15 +57,18 @@ import {
   RESUMED_RESPONSE,
   SEARCH_EMBED_FOOTER_TEMPLATE,
   SEARCH_EMBED_TITLE,
-  SEARCH_RESULT_ITEM_TEMPLATE,
   SEARCH_OPTION_DESCRIPTION_TEMPLATE,
   SEARCH_OPTION_LABEL_TEMPLATE,
+  SEARCH_RESULT_ITEM_TEMPLATE,
   SEARCH_SELECT_PLACEHOLDER,
+  SETTINGS_EMBED_TITLE,
+  SETTINGS_UPDATED_TEMPLATE,
+  SETTINGS_VIEW_TEMPLATE,
+  SKIPPED_RESPONSE,
   SONG_AUTHOR_FIELD_NAME,
   SONG_DURATION_FIELD_NAME,
   SONG_SOURCE_FIELD_NAME,
   SOURCE_LABELS,
-  SKIPPED_RESPONSE,
   STOPPED_RESPONSE,
   UNKNOWN_AUTHOR_LABEL,
   UNKNOWN_DURATION_LABEL,
@@ -361,7 +378,84 @@ const STATIC_MESSAGES = Object.freeze({
   [RESULT_CODES.STOPPED]: STOPPED_RESPONSE,
   [RESULT_CODES.LEFT]: LEFT_RESPONSE,
   [RESULT_CODES.ALREADY_CONNECTED]: ALREADY_CONNECTED_RESPONSE,
+  [RESULT_CODES.HISTORY_CLEARED]: HISTORY_CLEARED_RESPONSE,
 });
+
+function buildHistoryEmbed(items) {
+  const list = Array.isArray(items) ? items : [];
+  const description =
+    list.length > 0
+      ? list
+          .map((song, index) =>
+            formatTemplate(QUEUE_ITEM_TEMPLATE, {
+              index: index + 1,
+              title: truncateText(song.title),
+            }),
+          )
+          .join('')
+      : HISTORY_EMPTY_RESPONSE;
+
+  return new EmbedBuilder()
+    .setTitle(HISTORY_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(truncateText(description, EMBED_DESCRIPTION_MAX_LENGTH))
+    .setFooter({ text: formatTemplate(HISTORY_FOOTER_TEMPLATE, { count: list.length }) });
+}
+
+function buildPlaylistListEmbed(playlists) {
+  const list = Array.isArray(playlists) ? playlists : [];
+  const description =
+    list.length > 0
+      ? list
+          .map((playlist, index) =>
+            formatTemplate(QUEUE_ITEM_TEMPLATE, {
+              index: index + 1,
+              title: `${truncateText(playlist.name)} (${playlist.songs?.length ?? 0})`,
+            }),
+          )
+          .join('')
+      : PLAYLIST_EMPTY_RESPONSE;
+
+  return new EmbedBuilder()
+    .setTitle(PLAYLIST_LIST_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(truncateText(description, EMBED_DESCRIPTION_MAX_LENGTH));
+}
+
+function buildPlaylistDetailsEmbed(playlist) {
+  const songs = Array.isArray(playlist?.songs) ? playlist.songs : [];
+  const description =
+    songs.length > 0
+      ? songs
+          .map((song, index) =>
+            formatTemplate(QUEUE_ITEM_TEMPLATE, {
+              index: index + 1,
+              title: truncateText(song.title),
+            }),
+          )
+          .join('')
+      : PLAYLIST_SONGS_EMPTY_RESPONSE;
+
+  return new EmbedBuilder()
+    .setTitle(
+      formatTemplate(PLAYLIST_DETAILS_EMBED_TITLE, { name: truncateText(playlist?.name ?? '') }),
+    )
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(truncateText(description, EMBED_DESCRIPTION_MAX_LENGTH));
+}
+
+function buildSettingsEmbed(settings) {
+  const idleSeconds = Math.round((settings?.idleTimeoutMs ?? 0) / 1000);
+  return new EmbedBuilder()
+    .setTitle(SETTINGS_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(
+      formatTemplate(SETTINGS_VIEW_TEMPLATE, {
+        volume: settings?.defaultVolume ?? 0,
+        idleSeconds,
+      }),
+    );
+}
 
 function buildDynamicContent(result) {
   switch (result.code) {
@@ -386,6 +480,39 @@ function buildDynamicContent(result) {
       return formatTemplate(VOLUME_SET_TEMPLATE, { volume: result.volume ?? 0 });
     case RESULT_CODES.JOINED:
       return formatTemplate(JOINED_TEMPLATE, { channel: result.channel });
+    case RESULT_CODES.PLAYLIST_CREATED:
+      return formatTemplate(PLAYLIST_CREATED_TEMPLATE, {
+        name: truncateText(result.playlist?.name),
+      });
+    case RESULT_CODES.PLAYLIST_DELETED:
+      return formatTemplate(PLAYLIST_DELETED_TEMPLATE, {
+        name: truncateText(result.playlist?.name),
+      });
+    case RESULT_CODES.PLAYLIST_RENAMED:
+      return formatTemplate(PLAYLIST_RENAMED_TEMPLATE, {
+        oldName: truncateText(result.oldName ?? result.playlist?.name),
+        newName: truncateText(result.playlist?.name),
+      });
+    case RESULT_CODES.PLAYLIST_SONG_ADDED:
+      return formatTemplate(PLAYLIST_SONG_ADDED_TEMPLATE, {
+        title: truncateText(result.song?.title),
+        name: truncateText(result.playlist?.name),
+      });
+    case RESULT_CODES.PLAYLIST_SONG_REMOVED:
+      return formatTemplate(PLAYLIST_SONG_REMOVED_TEMPLATE, {
+        title: truncateText(result.song?.title),
+        name: truncateText(result.playlist?.name),
+      });
+    case RESULT_CODES.PLAYLIST_LOADED:
+      return formatTemplate(PLAYLIST_LOADED_TEMPLATE, {
+        name: truncateText(result.playlistName || PLAYLIST_FALLBACK_NAME),
+        count: result.count ?? 0,
+      });
+    case RESULT_CODES.SETTINGS_UPDATED:
+      return formatTemplate(SETTINGS_UPDATED_TEMPLATE, {
+        volume: result.settings?.defaultVolume ?? 0,
+        idleSeconds: Math.round((result.settings?.idleTimeoutMs ?? 0) / 1000),
+      });
     default:
       return null;
   }
@@ -405,6 +532,22 @@ export function buildReply(result) {
 
   if (result.code === RESULT_CODES.PLAY_ADDED && result.song) {
     return { embeds: [buildSongEmbed(result.song)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.HISTORY) {
+    return { embeds: [buildHistoryEmbed(result.items)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.PLAYLIST_LIST) {
+    return { embeds: [buildPlaylistListEmbed(result.playlists)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.PLAYLIST_DETAILS && result.playlist) {
+    return { embeds: [buildPlaylistDetailsEmbed(result.playlist)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.SETTINGS_VIEW && result.settings) {
+    return { embeds: [buildSettingsEmbed(result.settings)], flags: MessageFlags.Ephemeral };
   }
 
   const content = buildDynamicContent(result) ?? STATIC_MESSAGES[result.code];
