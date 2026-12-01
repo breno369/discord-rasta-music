@@ -255,6 +255,28 @@ Implementação concreta
 - Adicionada a criação de sessão sem reprodução via `/join` e o encerramento completo da sessão via `/leave`.
 - Padronizadas as respostas de sucesso e erro dos novos comandos em `src/commands/music/response.js`.
 
+### Added — Sources and Playlists
+
+- Implementado o roteamento automático de fontes em `src/sources/index.js` para YouTube, SoundCloud, Spotify, arquivos locais e busca por texto.
+- Implementada busca por texto no YouTube via `ytsearch5`, com validação sequencial dos candidatos até encontrar o primeiro vídeo acessível, retornando `Song` com `streamUrl` nulo.
+- Implementadas playlists públicas do YouTube e SoundCloud via `--flat-playlist`, com limite configurável em `MAX_PLAYLIST_ITEMS`.
+- Implementada a resolução de metadados do Spotify pela página pública de embed, preservando título, autor e thumbnail originais e resolvendo a reprodução pelo YouTube.
+- Implementado suporte a arquivos locais com validação de extensão de áudio, existência do arquivo e confinamento ao diretório configurado.
+- Adicionado enfileiramento em lote de playlists no `music-service` com respeito ao limite `MAX_QUEUE_SIZE`.
+- Adicionadas as variáveis `LOCAL_MUSIC_ENABLED` e `LOCAL_MUSIC_PATH` à configuração.
+- Padronizadas as respostas de playlist com o nome da coleção e a quantidade de faixas enfileiradas.
+
+### Changed — Source Routing
+
+- Simplificada a validação de entrada do `/play` para delegar a seleção de fonte ao roteador de sources.
+- Atualizado o comando `/play` para aceitar playlists, álbuns e sets além de faixas individuais.
+- Adicionada validação sequencial dos candidatos do YouTube, ignorando vídeos com restrição de idade ou bloqueados.
+- Adicionado fallback automático para o SoundCloud quando a resolução de uma faixa do Spotify falha no YouTube.
+
+### Changed — yt-dlp Authentication
+
+- Adicionada a variável opcional `YT_DLP_COOKIES_FILE` à configuração; quando o arquivo informado existe, os argumentos base do `yt-dlp` passam a incluir `--cookies <caminho>`.
+
 ### Changed — Configuration and Command Loading
 
 - Adicionadas as variáveis opcionais `YT_DLP_PATH` e `FFMPEG_PATH` à configuração.
