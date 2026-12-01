@@ -46,3 +46,6 @@ dev-only/
 
 # Runtime
 *.pid
+
+# Runtime data
+data/**/*.json
