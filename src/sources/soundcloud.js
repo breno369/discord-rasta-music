@@ -1,7 +1,7 @@
 import { fetchMetadata, fetchPlaylist, fetchSearchResults } from '../download/metadata.js';
 import {
   SEARCH_PREFIXES,
-  SEARCH_RESULT_LIMIT,
+  SEARCH_RESULTS_LIMIT,
   SOUNDCLOUD_FALLBACK_SEARCH_LIMIT,
   SOURCES,
 } from '../constants/settings.js';
@@ -14,13 +14,32 @@ export function search(query, requestedBy = null) {
   });
 }
 
-export function searchMany(query, requestedBy = null) {
+export function searchMany(query, requestedBy = null, limit = SEARCH_RESULTS_LIMIT) {
   return fetchSearchResults(query, {
     source: SOURCES.SOUNDCLOUD,
     searchPrefix: SEARCH_PREFIXES.SOUNDCLOUD,
-    limit: SEARCH_RESULT_LIMIT,
+    limit,
     requestedBy,
   });
+}
+
+function toSearchRecord(song) {
+  return {
+    song,
+    video: {
+      id: song.id,
+      title: song.title,
+      author: song.author,
+      url: song.url,
+      thumbnail: song.thumbnail,
+    },
+  };
+}
+
+export async function searchRecords(query, requestedBy = null, limit = SEARCH_RESULTS_LIMIT) {
+  const songs = await searchMany(query, requestedBy, limit);
+
+  return songs.map(toSearchRecord);
 }
 
 export function getMetadata(url, requestedBy = null) {

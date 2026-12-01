@@ -56,6 +56,17 @@ export const SPOTIFY_RESOLUTION_ERROR = 'Failed to resolve Spotify metadata.';
 export const SPOTIFY_TRACK_RESOLUTION_ERROR =
   'Failed to resolve a Spotify track on YouTube or SoundCloud.';
 export const PLAYLIST_EMPTY_ERROR = 'The playlist did not return any playable songs.';
+export const NO_RESULTS_ERROR = 'The search did not return any results.';
+export const SEARCH_SELECTION_FAILED_ERROR = 'Failed to update the search selection message.';
+export const SEARCH_SELECTION_NOT_FOUND_ERROR = 'The search selection is no longer available.';
+export const SEARCH_SELECTION_STALE_ERROR = 'The search selection was already used or expired.';
+export const SPOTIFY_OEMBED_FALLBACK_WARNING =
+  'Falling back to the Spotify oEmbed endpoint to resolve metadata.';
+export const STREAM_CANDIDATE_FAILED_WARNING =
+  'Audio stream attempt failed; trying the next candidate.';
+export const STREAM_CANDIDATES_EXHAUSTED_ERROR = 'No audio stream candidate is available.';
+export const YOUTUBE_URL_ORDER_WARNING =
+  'YouTube flat search returned a different order than the results page; using the page order.';
 export const YOUTUBE_CANDIDATE_SKIPPED_WARNING = 'Skipped an unavailable YouTube search candidate.';
 export const SPOTIFY_SOUNDCLOUD_FALLBACK_WARNING =
   'Falling back to SoundCloud to resolve a Spotify track.';

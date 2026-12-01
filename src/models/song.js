@@ -10,6 +10,7 @@ export class Song {
     source,
     requestedBy = null,
     addedAt = new Date(),
+    fallbackUrls = [],
   }) {
     this.id = id;
     this.title = title;
@@ -21,6 +22,7 @@ export class Song {
     this.source = source;
     this.requestedBy = requestedBy;
     this.addedAt = addedAt;
+    this.fallbackUrls = [...fallbackUrls];
   }
 
   withStreamUrl(streamUrl) {

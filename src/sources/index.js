@@ -4,6 +4,8 @@ import { UNSUPPORTED_SOURCE_ERROR } from '../constants/errors.js';
 import {
   AUDIO_FILE_EXTENSIONS,
   ERROR_CODES,
+  SEARCHABLE_SOURCES,
+  SOURCE_AUTO,
   SOURCE_HOSTNAMES,
   SOURCES,
   SPOTIFY_COLLECTION_TYPES,
@@ -140,6 +142,41 @@ export function search(query, source = SOURCES.YOUTUBE, requestedBy = null) {
   return getProvider(source).search(query, requestedBy);
 }
 
+export function searchMany(query, source = SOURCES.YOUTUBE, requestedBy = null, limit) {
+  return getProvider(source).searchMany(query, requestedBy, limit);
+}
+
+// Resultados de busca como pares (Song, vídeo de prévia) usados pelo /search.
+export function searchRecords(query, source = SOURCES.YOUTUBE, requestedBy = null, limit) {
+  return getProvider(source).searchRecords(query, requestedBy, limit);
+}
+
+function supportsSearch(source) {
+  return typeof getProvider(source)?.searchMany === 'function';
+}
+
+// A URL sempre prevalece; a plataforma escolhida vale apenas para termos de busca.
+function applySource(target, source) {
+  if (target.kind !== 'search' || source === SOURCE_AUTO) {
+    return target;
+  }
+
+  if (!SEARCHABLE_SOURCES.includes(source)) {
+    throw createUnsupportedError();
+  }
+
+  return { ...target, source };
+}
+
+// Uma URL colada na busca mantém a origem detectada; a plataforma só rege termo de texto.
+export function resolveSearchSource(target, source) {
+  if (target.kind !== 'search' || source === SOURCE_AUTO) {
+    return target.source;
+  }
+
+  return supportsSearch(source) ? source : target.source;
+}
+
 export function getMetadata(value, source = SOURCES.YOUTUBE, requestedBy = null) {
   return getProvider(source).getMetadata(value, requestedBy);
 }
@@ -148,8 +185,8 @@ export function searchPlaylist(value, source = SOURCES.YOUTUBE, requestedBy = nu
   return getProvider(source).searchPlaylist(value, requestedBy);
 }
 
-export async function resolveInput(value, { requestedBy = null } = {}) {
-  const target = detectSource(value);
+export async function resolveInput(value, { requestedBy = null, source = SOURCE_AUTO } = {}) {
+  const target = applySource(detectSource(value), source);
   const provider = getProvider(target.source);
 
   if (target.kind === 'playlist') {

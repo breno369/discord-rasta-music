@@ -1,4 +1,4 @@
-import { LOOP_MODES } from './settings.js';
+import { LOOP_MODES, SOURCE_AUTO, SOURCES } from './settings.js';
 
 export const PING_COMMAND_NAME = 'ping';
 export const PING_COMMAND_DESCRIPTION = 'Verifica se o bot está respondendo.';
@@ -8,6 +8,27 @@ export const PLAY_COMMAND_NAME = 'play';
 export const PLAY_COMMAND_DESCRIPTION = 'Adiciona uma música à fila e reproduz.';
 export const PLAY_QUERY_OPTION_NAME = 'query';
 export const PLAY_QUERY_OPTION_DESCRIPTION = 'URL de música, playlist ou termo de busca da música.';
+export const PLAY_SOURCE_OPTION_NAME = 'source';
+export const PLAY_SOURCE_OPTION_DESCRIPTION =
+  'Plataforma usada para termos de busca. URLs mantêm a fonte original.';
+export const PLAY_SOURCE_CHOICES = Object.freeze([
+  { name: 'Automático', value: SOURCE_AUTO },
+  { name: 'YouTube', value: SOURCES.YOUTUBE },
+  { name: 'SoundCloud', value: SOURCES.SOUNDCLOUD },
+  { name: 'Spotify', value: SOURCES.SPOTIFY },
+  { name: 'Local', value: SOURCES.LOCAL },
+]);
+
+export const SEARCH_COMMAND_NAME = 'search';
+export const SEARCH_COMMAND_DESCRIPTION = 'Busca músicas e permite escolher qual adicionar à fila.';
+export const SEARCH_QUERY_OPTION_NAME = 'query';
+export const SEARCH_QUERY_OPTION_DESCRIPTION = 'Termo de busca da música.';
+export const SEARCH_SOURCE_OPTION_NAME = 'source';
+export const SEARCH_SOURCE_OPTION_DESCRIPTION = 'Plataforma da busca.';
+export const SEARCH_SOURCE_CHOICES = Object.freeze([
+  { name: 'YouTube', value: SOURCES.YOUTUBE },
+  { name: 'SoundCloud', value: SOURCES.SOUNDCLOUD },
+]);
 
 export const PAUSE_COMMAND_NAME = 'pause';
 export const PAUSE_COMMAND_DESCRIPTION = 'Pausa a reprodução atual.';
@@ -77,6 +98,7 @@ export const UNSUPPORTED_SOURCE_RESPONSE = 'Essa fonte de áudio ainda não é s
 export const NO_ACTIVE_PLAYER_RESPONSE = 'Não há uma sessão de música ativa neste servidor.';
 export const NO_CURRENT_SONG_RESPONSE = 'Não há música tocando no momento.';
 export const SOURCE_FAILED_RESPONSE = 'Não foi possível encontrar essa música.';
+export const NO_RESULTS_RESPONSE = 'Nenhum resultado encontrado para essa busca.';
 export const DOWNLOAD_FAILED_RESPONSE = 'Não foi possível obter o áudio dessa música.';
 export const PLAYBACK_FAILED_RESPONSE = 'Não foi possível concluir a operação de reprodução.';
 export const INVALID_STATE_RESPONSE = 'O player não está no estado necessário para esta ação.';
@@ -88,10 +110,46 @@ export const INVALID_LOOP_MODE_RESPONSE = 'O modo de repetição informado é in
 export const INVALID_VOLUME_RESPONSE = 'O volume informado está fora do intervalo permitido.';
 export const QUEUE_FULL_RESPONSE = 'A fila atingiu o limite máximo de músicas.';
 
-export const PLAY_ADDED_TEMPLATE = 'Adicionada à fila: **{title}**.';
+export const PLAY_EMBED_TITLE = 'Adicionada à fila';
 export const PLAY_PLAYLIST_ADDED_TEMPLATE =
   'Playlist **{name}** adicionada: {count} faixa(s) enfileirada(s).';
 export const PLAYLIST_FALLBACK_NAME = 'Playlist';
+export const SONG_AUTHOR_FIELD_NAME = 'Autor/Canal';
+export const SONG_DURATION_FIELD_NAME = 'Duração';
+export const SONG_SOURCE_FIELD_NAME = 'Fonte';
+export const UNKNOWN_AUTHOR_LABEL = 'Desconhecido';
+export const UNKNOWN_TITLE_LABEL = 'Título desconhecido';
+export const UNKNOWN_DURATION_LABEL = '--:--';
+export const SEARCH_RESULT_OPTION_VALUE = 'search-result';
+
+export const CONFIRM_EMBED_TITLE = 'Escolha a versão';
+export const CONFIRM_VIDEO_LIST_HEADER = 'Vídeos encontrados no YouTube ({count}):\n';
+export const CONFIRM_VIDEO_ITEM_TEMPLATE = '{marker}**{index}.** {author} — {title}\n';
+export const CONFIRM_SELECTED_MARKER = '▶ ';
+export const CONFIRM_TRACK_INFO_TEMPLATE = '**{title}**\n{author} • {duration}\n\n';
+export const CONFIRM_PROMPT_RESPONSE =
+  'Confirme a versão destacada ou escolha outra no menu. O resultado do YouTube é usado por padrão.';
+export const CONFIRM_ADD_ACTION = 'add';
+export const CONFIRM_ACTION_ID_SEPARATOR = ':';
+export const CONFIRM_ADD_LABEL = 'Adicionar à fila';
+export const CONFIRM_ALREADY_SELECTED_RESPONSE =
+  'Este já é o vídeo marcado. Use **Adicionar à fila** para confirmar.';
+export const SOURCE_LABELS = Object.freeze({
+  [SOURCES.YOUTUBE]: 'YouTube',
+  [SOURCES.SOUNDCLOUD]: 'SoundCloud',
+  [SOURCES.SPOTIFY]: 'Spotify',
+  [SOURCES.LOCAL]: 'Local',
+});
+
+export const SEARCH_EMBED_TITLE = 'Resultados da busca';
+export const SEARCH_RESULT_ITEM_TEMPLATE = '**{index}.** {title}\n{author} • {duration}\n';
+export const SEARCH_OPTION_LABEL_TEMPLATE = '{index}. {title}';
+export const SEARCH_OPTION_DESCRIPTION_TEMPLATE = '{author} • {duration}';
+export const SEARCH_EMBED_FOOTER_TEMPLATE = 'Fonte: {source}. Selecione uma faixa no menu.';
+export const SEARCH_SELECT_PLACEHOLDER = 'Escolha uma música para adicionar à fila';
+export const SEARCH_SELECTION_OWNER_RESPONSE =
+  'Apenas quem executou a busca pode escolher uma música.';
+export const SEARCH_SELECTION_FAILED_RESPONSE = 'Não foi possível adicionar a música selecionada.';
 export const PAUSED_RESPONSE = 'Reprodução pausada.';
 export const RESUMED_RESPONSE = 'Reprodução retomada.';
 export const SKIPPED_RESPONSE = 'Música pulada.';

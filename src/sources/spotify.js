@@ -1,6 +1,7 @@
 import {
   PLAYLIST_EMPTY_ERROR,
   SOURCE_RESOLUTION_ERROR,
+  SPOTIFY_OEMBED_FALLBACK_WARNING,
   SPOTIFY_RESOLUTION_ERROR,
   SPOTIFY_SOUNDCLOUD_FALLBACK_WARNING,
   SPOTIFY_TRACK_RESOLUTION_ERROR,
@@ -13,6 +14,8 @@ import {
   SOURCES,
   SPOTIFY_COLLECTION_TYPES,
   SPOTIFY_EMBED_URL,
+  SPOTIFY_OEMBED_URL,
+  SPOTIFY_OEMBED_URL_PARAM,
   SPOTIFY_REQUEST_TIMEOUT_MS,
   SPOTIFY_TRACK_RESOLUTION_CONCURRENCY,
   SPOTIFY_TRACK_TYPE,
@@ -53,37 +56,88 @@ function buildEmbedUrl(reference) {
   return new URL(`${reference.type}/${reference.id}`, SPOTIFY_EMBED_URL).href;
 }
 
+async function fetchEmbedEntity(reference) {
+  const response = await fetch(buildEmbedUrl(reference), {
+    signal: AbortSignal.timeout(SPOTIFY_REQUEST_TIMEOUT_MS),
+  });
+
+  if (!response.ok) {
+    throw new Error(`${SPOTIFY_RESOLUTION_ERROR} Status: ${response.status}.`);
+  }
+
+  const match = (await response.text()).match(NEXT_DATA_PATTERN);
+  const entity = match ? JSON.parse(match[1])?.props?.pageProps?.state?.data?.entity : null;
+
+  if (!entity) {
+    throw new Error(SPOTIFY_RESOLUTION_ERROR);
+  }
+
+  return entity;
+}
+
+async function fetchOEmbedEntity(reference) {
+  const url = new URL(SPOTIFY_OEMBED_URL);
+
+  url.searchParams.set(SPOTIFY_OEMBED_URL_PARAM, buildEmbedUrl(reference));
+
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(SPOTIFY_REQUEST_TIMEOUT_MS),
+  });
+
+  if (!response.ok) {
+    throw new Error(`${SPOTIFY_RESOLUTION_ERROR} Status: ${response.status}.`);
+  }
+
+  const data = await response.json();
+  const meta = parseMetadataTags(data.html ?? '');
+
+  if (!meta.title) {
+    throw new Error(SPOTIFY_RESOLUTION_ERROR);
+  }
+
+  return {
+    title: meta.title,
+    uri: meta.uri,
+    artists: [],
+    duration: toSeconds(meta.duration),
+    subtitle: meta.artist,
+    visualIdentity: { image: data.thumbnail_url ? [{ url: data.thumbnail_url }] : [] },
+  };
+}
+
+// A página de embed pode mudar de estrutura; o endpoint oficial de oEmbed
+// continua expondo título, artista e capa, ainda que sem a duração.
 async function fetchEntity(value) {
   const reference = parseReference(value);
 
   try {
-    const response = await fetch(buildEmbedUrl(reference), {
-      signal: AbortSignal.timeout(SPOTIFY_REQUEST_TIMEOUT_MS),
-    });
-
-    if (!response.ok) {
-      throw new Error(`${SPOTIFY_RESOLUTION_ERROR} Status: ${response.status}.`);
-    }
-
-    const html = await response.text();
-    const match = html.match(NEXT_DATA_PATTERN);
-
-    if (!match) {
-      throw new Error(SPOTIFY_RESOLUTION_ERROR);
-    }
-
-    const data = JSON.parse(match[1]);
-    const entity = data?.props?.pageProps?.state?.data?.entity;
-
-    if (!entity) {
-      throw new Error(SPOTIFY_RESOLUTION_ERROR);
-    }
-
-    return { reference, entity };
+    return { reference, entity: await fetchEmbedEntity(reference) };
   } catch (error) {
-    logger.error({ err: error, url: value }, SPOTIFY_RESOLUTION_ERROR);
-    throw new Error(SOURCE_RESOLUTION_ERROR, { cause: error });
+    logger.warn({ err: error, url: value }, SPOTIFY_OEMBED_FALLBACK_WARNING);
+
+    try {
+      return { reference, entity: await fetchOEmbedEntity(reference) };
+    } catch (fallbackError) {
+      logger.error({ err: fallbackError, url: value }, SPOTIFY_RESOLUTION_ERROR);
+      throw new Error(SOURCE_RESOLUTION_ERROR, { cause: fallbackError });
+    }
   }
+}
+
+function parseMetadataTags(html) {
+  const meta = {};
+
+  for (const match of html.matchAll(/<meta\s+([^>]+)>/gi)) {
+    const attributes = Object.fromEntries(
+      [...match[1].matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]),
+    );
+
+    if (attributes.property) {
+      meta[attributes.property] = attributes.content ?? '';
+    }
+  }
+
+  return meta;
 }
 
 function getImageUrl(entity) {
@@ -212,6 +266,55 @@ export async function search(value, requestedBy = null) {
 
 export function getMetadata(value, requestedBy = null) {
   return search(value, requestedBy);
+}
+
+// O embed só informa "Título - Música" em `subtitle`; o artista real vem do
+// vídeo do YouTube que o bot usa como prévia e reprodução padrão.
+function getSyncedAuthor(resolved, entity) {
+  return resolved?.author || getArtistName(entity) || '';
+}
+
+function buildQuery(entity) {
+  const artist = getArtistName(entity);
+  const title = entity.title ?? entity.name ?? '';
+
+  return artist ? `${artist} - ${title}` : title;
+}
+
+function toRecord(entity, { video }, requestedBy) {
+  return {
+    song: new Song({
+      id: entity.uri ?? entity.id ?? entity.title,
+      title: entity.title ?? entity.name ?? '',
+      author: getSyncedAuthor(video, entity),
+      duration: toSeconds(entity.duration),
+      url: video?.url ?? '',
+      thumbnail: getImageUrl(entity) || video?.thumbnail || '',
+      source: SOURCES.SPOTIFY,
+      requestedBy,
+    }),
+    video,
+  };
+}
+
+export async function searchRecords(value, requestedBy = null) {
+  const { entity } = await fetchEntity(value);
+  const records = await youtube.searchRecords(buildQuery(entity), requestedBy);
+  const allUrls = records.map((record) => record.video.url);
+
+  // Assim como nas buscas do YouTube, os demais vídeos cobrem a falha do
+  // primeiro durante o download.
+  return records.map((record) => {
+    const { song, video } = toRecord(entity, record, requestedBy);
+
+    return {
+      song: new Song({
+        ...song,
+        fallbackUrls: allUrls.filter((url) => url !== video.url),
+      }),
+      video,
+    };
+  });
 }
 
 export async function searchPlaylist(value, requestedBy = null) {

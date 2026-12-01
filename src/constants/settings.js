@@ -8,6 +8,17 @@ export const MAX_QUEUE_SIZE = 100;
 export const MAX_PLAYLIST_ITEMS = 50;
 export const QUEUE_DISPLAY_LIMIT = 10;
 export const QUEUE_TITLE_MAX_LENGTH = 60;
+export const EMBED_TITLE_MAX_LENGTH = 256;
+export const EMBED_DESCRIPTION_MAX_LENGTH = 4096;
+export const EMBED_ACCENT_COLOR = 0x2ecc71;
+export const SELECT_OPTION_LABEL_MAX_LENGTH = 100;
+export const SELECT_OPTION_DESCRIPTION_MAX_LENGTH = 100;
+export const SELECT_OPTION_VALUE_MAX_LENGTH = 100;
+export const EMBED_FIELD_VALUE_MAX_LENGTH = 1024;
+export const SEARCH_RESULTS_LIMIT = 5;
+export const SEARCH_MENU_TIMEOUT_MS = 60000;
+export const SEARCH_MENU_ID_PREFIX = 'search:';
+export const CHOICE_BUTTON_ID_PREFIX = 'choice:';
 export const TIME_PAD_LENGTH = 2;
 export const FAILURE_DETAIL_MAX_LENGTH = 180;
 
@@ -99,6 +110,7 @@ export const LOOP_MODES = Object.freeze({
 export const RESULT_CODES = Object.freeze({
   PLAY_ADDED: 'PLAY_ADDED',
   PLAY_PLAYLIST_ADDED: 'PLAY_PLAYLIST_ADDED',
+  SEARCH_RESULTS: 'SEARCH_RESULTS',
   PAUSED: 'PAUSED',
   RESUMED: 'RESUMED',
   SKIPPED: 'SKIPPED',
@@ -129,6 +141,7 @@ export const ERROR_CODES = Object.freeze({
   INVALID_VOLUME: 'INVALID_VOLUME',
   QUEUE_EMPTY: 'QUEUE_EMPTY',
   QUEUE_FULL: 'QUEUE_FULL',
+  NO_RESULTS: 'NO_RESULTS',
   SOURCE_FAILED: 'SOURCE_FAILED',
   DOWNLOAD_FAILED: 'DOWNLOAD_FAILED',
   VOICE_FAILED: 'VOICE_FAILED',
@@ -141,6 +154,9 @@ export const SOURCES = Object.freeze({
   SPOTIFY: 'spotify',
   LOCAL: 'local',
 });
+
+export const SOURCE_AUTO = 'auto';
+export const SEARCHABLE_SOURCES = Object.freeze([SOURCES.YOUTUBE, SOURCES.SOUNDCLOUD]);
 
 export const SOURCE_HOSTNAMES = Object.freeze({
   YOUTUBE: Object.freeze([
@@ -166,13 +182,21 @@ export const AUDIO_FILE_EXTENSIONS = Object.freeze([
 ]);
 
 export const YOUTUBE_WATCH_URL = 'https://www.youtube.com/watch?v=';
+export const YOUTUBE_RESULTS_URL = 'https://www.youtube.com/results';
+export const YOUTUBE_RESULTS_TIMEOUT_MS = 8000;
+export const YOUTUBE_RESULTS_HEADERS = Object.freeze({
+  accept: 'text/html',
+  'accept-language': 'en-US,en;q=0.9',
+  'user-agent':
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+});
 export const SPOTIFY_EMBED_URL = 'https://open.spotify.com/embed/';
+export const SPOTIFY_OEMBED_URL = 'https://open.spotify.com/oembed';
+export const SPOTIFY_OEMBED_URL_PARAM = 'url';
 export const SPOTIFY_COLLECTION_TYPES = Object.freeze(['album', 'playlist']);
 export const SPOTIFY_TRACK_TYPE = 'track';
 
-export const YOUTUBE_SEARCH_RESULT_LIMIT = 5;
 export const SOUNDCLOUD_FALLBACK_SEARCH_LIMIT = 1;
-export const SEARCH_RESULT_LIMIT = 5;
 export const SEARCH_PREFIXES = Object.freeze({
   YOUTUBE: 'ytsearch',
   SOUNDCLOUD: 'scsearch',
