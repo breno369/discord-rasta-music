@@ -15,8 +15,6 @@ export const PLAY_SOURCE_CHOICES = Object.freeze([
   { name: 'Automático', value: SOURCE_AUTO },
   { name: 'YouTube', value: SOURCES.YOUTUBE },
   { name: 'SoundCloud', value: SOURCES.SOUNDCLOUD },
-  { name: 'Spotify', value: SOURCES.SPOTIFY },
-  { name: 'Local', value: SOURCES.LOCAL },
 ]);
 
 export const SEARCH_COMMAND_NAME = 'search';
