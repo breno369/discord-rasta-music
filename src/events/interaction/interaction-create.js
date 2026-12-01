@@ -1,12 +1,18 @@
 import { Events, MessageFlags } from 'discord.js';
 
 import { getCommand } from '../../client/command-loader.js';
-import { COMMAND_FAILURE_RESPONSE, UNKNOWN_COMMAND_RESPONSE } from '../../constants/commands.js';
+import {
+  COMMAND_FAILURE_RESPONSE,
+  UNKNOWN_COMMAND_RESPONSE,
+  VALIDATION_RESPONSES,
+} from '../../constants/commands.js';
 import {
   INTERACTION_ROUTING_FAILED_ERROR,
   UNKNOWN_COMMAND_WARNING,
+  VALIDATION_FAILED_WARNING,
 } from '../../constants/errors.js';
 import { logger } from '../../utils/logger.js';
+import { ValidationError } from '../../validators/command.js';
 import {
   handleSearchAdd,
   handleSearchSelect,
@@ -32,15 +38,12 @@ function getSubcommand(interaction) {
 
 export const eventName = Events.InteractionCreate;
 
-async function sendFailureResponse(interaction) {
-  const payload = {
-    content: COMMAND_FAILURE_RESPONSE,
-    flags: MessageFlags.Ephemeral,
-  };
+async function sendContent(interaction, content) {
+  const payload = { content, flags: MessageFlags.Ephemeral };
 
   try {
     if (interaction.deferred) {
-      await interaction.editReply({ content: COMMAND_FAILURE_RESPONSE });
+      await interaction.editReply({ content });
       return;
     }
 
@@ -56,6 +59,10 @@ async function sendFailureResponse(interaction) {
       INTERACTION_ROUTING_FAILED_ERROR,
     );
   }
+}
+
+function sendFailureResponse(interaction) {
+  return sendContent(interaction, COMMAND_FAILURE_RESPONSE);
 }
 
 function isSearchComponent(interaction) {
@@ -141,16 +148,21 @@ export async function handler(interaction) {
   try {
     await command.respond(interaction);
   } catch (error) {
-    logger.error(
-      {
-        err: error,
-        command: interaction.commandName,
-        options,
-        guildId: interaction.guildId,
-        userId: interaction.user.id,
-      },
-      INTERACTION_ROUTING_FAILED_ERROR,
-    );
+    const context = {
+      err: error,
+      command: interaction.commandName,
+      options,
+      guildId: interaction.guildId,
+      userId: interaction.user.id,
+    };
+
+    if (error instanceof ValidationError) {
+      logger.warn(context, VALIDATION_FAILED_WARNING);
+      await sendContent(interaction, VALIDATION_RESPONSES[error.code] ?? COMMAND_FAILURE_RESPONSE);
+      return;
+    }
+
+    logger.error(context, INTERACTION_ROUTING_FAILED_ERROR);
     await sendFailureResponse(interaction);
   }
 }
