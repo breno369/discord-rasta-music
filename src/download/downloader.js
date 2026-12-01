@@ -19,18 +19,51 @@ function openStream(url) {
   const stream = createYtDlpAudioStream(url);
 
   return new Promise((resolveStream, rejectStream) => {
-    function onError(error) {
+    let settled = false;
+
+    function cleanup() {
       stream.off('data', onData);
+      stream.off('error', onError);
+      stream.off('end', onEnd);
+      stream.off('close', onClose);
+    }
+
+    function onError(error) {
+      if (settled) {
+        return;
+      }
+
+      settled = true;
+      cleanup();
       rejectStream(error);
     }
 
-    function onData() {
-      stream.off('error', onError);
+    function onEnd() {
+      onError(new Error(STREAM_CANDIDATES_EXHAUSTED_ERROR));
+    }
+
+    function onClose() {
+      if (!settled) {
+        onError(new Error(STREAM_CANDIDATES_EXHAUSTED_ERROR));
+      }
+    }
+
+    function onData(chunk) {
+      if (settled) {
+        return;
+      }
+
+      settled = true;
+      cleanup();
+      stream.pause();
+      stream.unshift(chunk);
       resolveStream(stream);
     }
 
     stream.once('error', onError);
-    stream.once('data', onData);
+    stream.once('end', onEnd);
+    stream.once('close', onClose);
+    stream.on('data', onData);
   });
 }
 

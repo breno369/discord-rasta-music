@@ -37,6 +37,7 @@ export const PLAYBACK_START_TIMEOUT_MS = 20000;
 export const PLAYBACK_MAX_CONSECUTIVE_FAILURES = 3;
 export const YT_DLP_TIMEOUT_MS = 30000;
 export const YT_DLP_MAX_BUFFER_BYTES = 5 * 1024 * 1024;
+export const YT_DLP_JSON_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 export const YT_DLP_SUCCESS_EXIT_CODE = 0;
 export const YT_DLP_BASE_ARGS = Object.freeze(['--no-warnings']);
 export const YT_DLP_COOKIES_ARG = '--cookies';
@@ -46,6 +47,12 @@ export const STREAM_CACHE_TTL_MS = 60000;
 
 export const FFMPEG_BINARY = 'ffmpeg';
 export const FFMPEG_BASE_ARGS = Object.freeze(['-hide_banner', '-loglevel', 'error']);
+export const FFMPEG_PROBE_ARGS = Object.freeze([
+  '-analyzeduration',
+  '10000000',
+  '-probesize',
+  '10000000',
+]);
 export const FFMPEG_RECONNECT_ARGS = Object.freeze([
   '-reconnect',
   '1',
@@ -220,11 +227,17 @@ export const YT_DLP_ARGS = Object.freeze({
   ]),
   STREAM: Object.freeze(['-f', 'bestaudio', '-g', '--no-playlist']),
 });
+export const YT_DLP_STREAM_FORMATS = Object.freeze({
+  YOUTUBE:
+    'bestaudio[protocol^=http][ext=webm]/bestaudio[protocol^=http]/bestaudio[ext=webm]/bestaudio',
+  SOUNDCLOUD: 'http_mp3_128/http_opus_64/bestaudio[protocol^=http]/bestaudio',
+  DEFAULT:
+    'bestaudio[protocol^=http][ext=webm]/bestaudio[protocol^=http]/bestaudio[ext=webm]/bestaudio',
+});
 export const YT_DLP_STREAM_ARGS = Object.freeze([
   '--no-playlist',
   '--no-part',
-  '-f',
-  'bestaudio[ext=webm]/bestaudio[acodec=opus]/bestaudio',
+  '--hls-use-mpegts',
   '-o',
   '-',
 ]);

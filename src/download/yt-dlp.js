@@ -10,10 +10,13 @@ import {
 } from '../constants/errors.js';
 import {
   PROCESS_TERMINATION_SIGNAL,
+  SOURCE_HOSTNAMES,
   YT_DLP_BASE_ARGS,
   YT_DLP_COOKIES_ARG,
+  YT_DLP_JSON_MAX_BUFFER_BYTES,
   YT_DLP_MAX_BUFFER_BYTES,
   YT_DLP_STREAM_ARGS,
+  YT_DLP_STREAM_FORMATS,
   YT_DLP_SUCCESS_EXIT_CODE,
   YT_DLP_TIMEOUT_MS,
 } from '../constants/settings.js';
@@ -28,6 +31,29 @@ function buildBaseArgs() {
   }
 
   return args;
+}
+
+function getStreamFormat(videoUrl) {
+  try {
+    const { hostname } = new URL(videoUrl);
+    const host = hostname.toLowerCase();
+
+    if (SOURCE_HOSTNAMES.YOUTUBE.includes(host)) {
+      return YT_DLP_STREAM_FORMATS.YOUTUBE;
+    }
+
+    if (SOURCE_HOSTNAMES.SOUNDCLOUD.includes(host)) {
+      return YT_DLP_STREAM_FORMATS.SOUNDCLOUD;
+    }
+  } catch {
+    // fall through to default
+  }
+
+  return YT_DLP_STREAM_FORMATS.DEFAULT;
+}
+
+function buildStreamArgs(videoUrl) {
+  return [...YT_DLP_STREAM_ARGS, '-f', getStreamFormat(videoUrl)];
 }
 
 function createTextCollector(stream, maxLength) {
@@ -50,8 +76,8 @@ function createTextCollector(stream, maxLength) {
   };
 }
 
-function createOutputCollector(child) {
-  const stdout = createTextCollector(child.stdout, YT_DLP_MAX_BUFFER_BYTES);
+function createOutputCollector(child, maxBufferBytes = YT_DLP_JSON_MAX_BUFFER_BYTES) {
+  const stdout = createTextCollector(child.stdout, maxBufferBytes);
   const stderr = createTextCollector(child.stderr, YT_DLP_MAX_BUFFER_BYTES);
 
   return {
@@ -123,13 +149,16 @@ export function runYtDlp(args) {
 
 export function createYtDlpAudioStream(videoUrl) {
   const executable = config.get('ytDlpPath');
-  const commandArgs = [...buildBaseArgs(), ...YT_DLP_STREAM_ARGS, videoUrl];
+  const streamArgs = buildStreamArgs(videoUrl);
+  const commandArgs = [...buildBaseArgs(), ...streamArgs, videoUrl];
   const child = spawn(executable, commandArgs, { windowsHide: true });
   const stderr = createTextCollector(child.stderr, YT_DLP_MAX_BUFFER_BYTES);
   const output = new PassThrough();
   let startTimer = null;
   let settled = false;
   let outputClosed = false;
+
+  logger.debug({ input: videoUrl, executable, args: commandArgs }, 'Spawning yt-dlp stream.');
 
   function terminate() {
     if (child.exitCode === null && child.signalCode === null) {
