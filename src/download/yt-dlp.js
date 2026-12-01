@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 
 import config from '../config.js';
@@ -10,12 +11,24 @@ import {
 import {
   PROCESS_TERMINATION_SIGNAL,
   YT_DLP_BASE_ARGS,
+  YT_DLP_COOKIES_ARG,
   YT_DLP_MAX_BUFFER_BYTES,
   YT_DLP_STREAM_ARGS,
   YT_DLP_SUCCESS_EXIT_CODE,
   YT_DLP_TIMEOUT_MS,
 } from '../constants/settings.js';
 import { logger } from '../utils/logger.js';
+
+function buildBaseArgs() {
+  const cookiesFile = config.get('ytDlpCookiesFile');
+  const args = [...YT_DLP_BASE_ARGS];
+
+  if (cookiesFile && existsSync(cookiesFile)) {
+    args.push(YT_DLP_COOKIES_ARG, cookiesFile);
+  }
+
+  return args;
+}
 
 function createTextCollector(stream, maxLength) {
   let value = '';
@@ -50,7 +63,7 @@ function createOutputCollector(child) {
 
 export function runYtDlp(args) {
   const executable = config.get('ytDlpPath');
-  const commandArgs = [...YT_DLP_BASE_ARGS, ...args];
+  const commandArgs = [...buildBaseArgs(), ...args];
   const input = args.at(-1);
 
   return new Promise((resolve, reject) => {
@@ -110,7 +123,7 @@ export function runYtDlp(args) {
 
 export function createYtDlpAudioStream(videoUrl) {
   const executable = config.get('ytDlpPath');
-  const commandArgs = [...YT_DLP_BASE_ARGS, ...YT_DLP_STREAM_ARGS, videoUrl];
+  const commandArgs = [...buildBaseArgs(), ...YT_DLP_STREAM_ARGS, videoUrl];
   const child = spawn(executable, commandArgs, { windowsHide: true });
   const stderr = createTextCollector(child.stderr, YT_DLP_MAX_BUFFER_BYTES);
   const output = new PassThrough();

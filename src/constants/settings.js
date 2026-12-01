@@ -4,6 +4,8 @@ export const MIN_VOLUME = 0;
 export const MAX_VOLUME = 100;
 export const MIN_QUEUE_POSITION = 1;
 export const MIN_SHUFFLE_TRACKS = 2;
+export const MAX_QUEUE_SIZE = 100;
+export const MAX_PLAYLIST_ITEMS = 50;
 export const QUEUE_DISPLAY_LIMIT = 10;
 export const QUEUE_TITLE_MAX_LENGTH = 60;
 export const TIME_PAD_LENGTH = 2;
@@ -13,6 +15,11 @@ export const DEFAULT_PIPER_VOLUME = 1;
 export const DEFAULT_PIPER_LENGTH_SCALE = 1.05;
 export const DEFAULT_PIPER_SENTENCE_SILENCE = 0.2;
 
+export const DEFAULT_LOCAL_MUSIC_DIRECTORY = 'data/music';
+export const SPOTIFY_REQUEST_TIMEOUT_MS = 10000;
+export const SPOTIFY_TRACK_RESOLUTION_CONCURRENCY = 3;
+export const MILLISECONDS_PER_SECOND = 1000;
+
 export const IDLE_TIMEOUT_MS = 300000;
 export const VOICE_CONNECTION_TIMEOUT_MS = 20000;
 export const PLAYBACK_START_TIMEOUT_MS = 20000;
@@ -21,6 +28,7 @@ export const YT_DLP_TIMEOUT_MS = 30000;
 export const YT_DLP_MAX_BUFFER_BYTES = 5 * 1024 * 1024;
 export const YT_DLP_SUCCESS_EXIT_CODE = 0;
 export const YT_DLP_BASE_ARGS = Object.freeze(['--no-warnings']);
+export const YT_DLP_COOKIES_ARG = '--cookies';
 export const PROCESS_TERMINATION_SIGNAL = 'SIGTERM';
 export const SECONDS_PER_MINUTE = 60;
 export const STREAM_CACHE_TTL_MS = 60000;
@@ -61,7 +69,10 @@ export const ENV_KEYS = Object.freeze({
   PIPER_LENGTH_SCALE: 'PIPER_LENGTH_SCALE',
   PIPER_SENTENCE_SILENCE: 'PIPER_SENTENCE_SILENCE',
   YT_DLP_PATH: 'YT_DLP_PATH',
+  YT_DLP_COOKIES_FILE: 'YT_DLP_COOKIES_FILE',
   FFMPEG_PATH: 'FFMPEG_PATH',
+  LOCAL_MUSIC_ENABLED: 'LOCAL_MUSIC_ENABLED',
+  LOCAL_MUSIC_PATH: 'LOCAL_MUSIC_PATH',
 });
 
 export const PLAYER_STATES = Object.freeze({
@@ -87,6 +98,7 @@ export const LOOP_MODES = Object.freeze({
 
 export const RESULT_CODES = Object.freeze({
   PLAY_ADDED: 'PLAY_ADDED',
+  PLAY_PLAYLIST_ADDED: 'PLAY_PLAYLIST_ADDED',
   PAUSED: 'PAUSED',
   RESUMED: 'RESUMED',
   SKIPPED: 'SKIPPED',
@@ -116,6 +128,7 @@ export const ERROR_CODES = Object.freeze({
   INVALID_LOOP_MODE: 'INVALID_LOOP_MODE',
   INVALID_VOLUME: 'INVALID_VOLUME',
   QUEUE_EMPTY: 'QUEUE_EMPTY',
+  QUEUE_FULL: 'QUEUE_FULL',
   SOURCE_FAILED: 'SOURCE_FAILED',
   DOWNLOAD_FAILED: 'DOWNLOAD_FAILED',
   VOICE_FAILED: 'VOICE_FAILED',
@@ -149,15 +162,38 @@ export const AUDIO_FILE_EXTENSIONS = Object.freeze([
   '.m4a',
   '.aac',
   '.flac',
+  '.opus',
 ]);
 
+export const YOUTUBE_WATCH_URL = 'https://www.youtube.com/watch?v=';
+export const SPOTIFY_EMBED_URL = 'https://open.spotify.com/embed/';
+export const SPOTIFY_COLLECTION_TYPES = Object.freeze(['album', 'playlist']);
+export const SPOTIFY_TRACK_TYPE = 'track';
+
+export const YOUTUBE_SEARCH_RESULT_LIMIT = 5;
+export const SOUNDCLOUD_FALLBACK_SEARCH_LIMIT = 1;
+export const SEARCH_RESULT_LIMIT = 5;
 export const SEARCH_PREFIXES = Object.freeze({
-  YOUTUBE: 'ytsearch1:',
-  SOUNDCLOUD: 'scsearch1:',
+  YOUTUBE: 'ytsearch',
+  SOUNDCLOUD: 'scsearch',
 });
+export const YOUTUBE_BLOCKED_AVAILABILITIES = Object.freeze([
+  'private',
+  'premium',
+  'subscriber_only',
+  'needs_auth',
+  'unavailable',
+]);
 
 export const YT_DLP_ARGS = Object.freeze({
-  METADATA: Object.freeze(['--dump-json', '--no-playlist', '--skip-download']),
+  METADATA: Object.freeze(['--dump-single-json', '--no-playlist', '--skip-download']),
+  SEARCH: Object.freeze(['--flat-playlist', '--dump-single-json', '--no-warnings']),
+  PLAYLIST: Object.freeze([
+    '--flat-playlist',
+    '--dump-single-json',
+    '--playlist-end',
+    String(MAX_PLAYLIST_ITEMS),
+  ]),
   STREAM: Object.freeze(['-f', 'bestaudio', '-g', '--no-playlist']),
 });
 export const YT_DLP_STREAM_ARGS = Object.freeze(['--no-playlist', '-f', 'bestaudio', '-o', '-']);

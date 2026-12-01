@@ -48,3 +48,14 @@ export const INSUFFICIENT_UPCOMING_ERROR =
 export const INVALID_LOOP_MODE_ERROR = 'The loop mode is not supported.';
 export const INVALID_VOLUME_ERROR = 'The volume level is outside the allowed range.';
 export const QUEUE_EMPTY_ERROR = 'The queue has no songs.';
+export const QUEUE_FULL_ERROR = 'The queue has reached its maximum size.';
+export const LOCAL_FILE_ERROR = 'The local audio file is not accessible.';
+export const LOCAL_PATH_ERROR = 'The local audio path is outside the allowed directory.';
+export const LOCAL_DISABLED_ERROR = 'Local audio sources are disabled.';
+export const SPOTIFY_RESOLUTION_ERROR = 'Failed to resolve Spotify metadata.';
+export const SPOTIFY_TRACK_RESOLUTION_ERROR =
+  'Failed to resolve a Spotify track on YouTube or SoundCloud.';
+export const PLAYLIST_EMPTY_ERROR = 'The playlist did not return any playable songs.';
+export const YOUTUBE_CANDIDATE_SKIPPED_WARNING = 'Skipped an unavailable YouTube search candidate.';
+export const SPOTIFY_SOUNDCLOUD_FALLBACK_WARNING =
+  'Falling back to SoundCloud to resolve a Spotify track.';

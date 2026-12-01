@@ -1,5 +1,6 @@
 import { MISSING_DISCORD_TOKEN_ERROR } from './constants/errors.js';
 import {
+  DEFAULT_LOCAL_MUSIC_DIRECTORY,
   DEFAULT_PIPER_LENGTH_SCALE,
   DEFAULT_PIPER_SENTENCE_SILENCE,
   DEFAULT_PIPER_VOLUME,
@@ -29,6 +30,16 @@ function parseNumber(name, fallback) {
   return Number.isFinite(parsedValue) ? parsedValue : fallback;
 }
 
+function parseBoolean(name, fallback) {
+  const rawValue = process.env[name];
+
+  if (!rawValue || rawValue.trim() === '') {
+    return fallback;
+  }
+
+  return rawValue.trim().toLowerCase() === 'true';
+}
+
 function readConfig() {
   const token = process.env[ENV_KEYS.DISCORD_TOKEN];
 
@@ -42,7 +53,10 @@ function readConfig() {
     targetUserIds: parseList(process.env[ENV_KEYS.TARGET_USER_IDS]),
     targetChannelIds: parseList(process.env[ENV_KEYS.TARGET_CHANNEL_IDS]),
     ytDlpPath: process.env[ENV_KEYS.YT_DLP_PATH] ?? 'yt-dlp',
+    ytDlpCookiesFile: process.env[ENV_KEYS.YT_DLP_COOKIES_FILE] ?? '',
     ffmpegPath: process.env[ENV_KEYS.FFMPEG_PATH] ?? '',
+    localMusicEnabled: parseBoolean(process.env[ENV_KEYS.LOCAL_MUSIC_ENABLED], true),
+    localMusicPath: process.env[ENV_KEYS.LOCAL_MUSIC_PATH] ?? DEFAULT_LOCAL_MUSIC_DIRECTORY,
     piper: {
       model: process.env[ENV_KEYS.PIPER_MODEL] ?? '',
       volume: parseNumber(ENV_KEYS.PIPER_VOLUME, DEFAULT_PIPER_VOLUME),
