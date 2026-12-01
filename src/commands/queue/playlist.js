@@ -15,6 +15,8 @@ import {
   PLAYLIST_NAME_OPTION_NAME,
   PLAYLIST_NEW_NAME_OPTION_DESCRIPTION,
   PLAYLIST_NEW_NAME_OPTION_NAME,
+  PLAYLIST_OVERWRITE_OPTION_DESCRIPTION,
+  PLAYLIST_OVERWRITE_OPTION_NAME,
   PLAYLIST_PLAY_SUBCOMMAND,
   PLAYLIST_PLAY_SUBCOMMAND_DESCRIPTION,
   PLAYLIST_POSITION_OPTION_DESCRIPTION,
@@ -23,6 +25,8 @@ import {
   PLAYLIST_REMOVE_SUBCOMMAND_DESCRIPTION,
   PLAYLIST_RENAME_SUBCOMMAND,
   PLAYLIST_RENAME_SUBCOMMAND_DESCRIPTION,
+  PLAYLIST_SAVE_SUBCOMMAND,
+  PLAYLIST_SAVE_SUBCOMMAND_DESCRIPTION,
   PLAYLIST_VIEW_SUBCOMMAND,
   PLAYLIST_VIEW_SUBCOMMAND_DESCRIPTION,
 } from '../../constants/commands.js';
@@ -103,6 +107,18 @@ export const data = new SlashCommandBuilder()
         .setName(PLAYLIST_PLAY_SUBCOMMAND)
         .setDescription(PLAYLIST_PLAY_SUBCOMMAND_DESCRIPTION),
     ),
+  )
+  .addSubcommand((subcommand) =>
+    addNameOption(
+      subcommand
+        .setName(PLAYLIST_SAVE_SUBCOMMAND)
+        .setDescription(PLAYLIST_SAVE_SUBCOMMAND_DESCRIPTION),
+    ).addBooleanOption((option) =>
+      option
+        .setName(PLAYLIST_OVERWRITE_OPTION_NAME)
+        .setDescription(PLAYLIST_OVERWRITE_OPTION_DESCRIPTION)
+        .setRequired(false),
+    ),
   );
 
 export async function respond(interaction) {
@@ -148,6 +164,16 @@ export async function respond(interaction) {
       return;
     case PLAYLIST_PLAY_SUBCOMMAND:
       await replyWithResult(interaction, await musicService.playlistPlay(interaction, name));
+      return;
+    case PLAYLIST_SAVE_SUBCOMMAND:
+      await replyWithResult(
+        interaction,
+        await musicService.playlistSave(
+          interaction,
+          name,
+          interaction.options.getBoolean(PLAYLIST_OVERWRITE_OPTION_NAME) ?? false,
+        ),
+      );
       return;
     default:
       await replyWithResult(interaction, {

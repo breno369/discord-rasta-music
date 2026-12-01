@@ -11,6 +11,7 @@ import {
 
 import {
   ALREADY_CONNECTED_RESPONSE,
+  AUDIO_FILTER_LABELS,
   COMMAND_FAILURE_RESPONSE,
   CONFIRM_ACTION_ID_SEPARATOR,
   CONFIRM_ADD_ACTION,
@@ -22,6 +23,7 @@ import {
   CONFIRM_VIDEO_ITEM_TEMPLATE,
   CONFIRM_VIDEO_LIST_HEADER,
   FAILURE_DETAIL_TEMPLATE,
+  FILTER_APPLIED_TEMPLATE,
   HISTORY_CLEARED_RESPONSE,
   HISTORY_EMBED_TITLE,
   HISTORY_EMPTY_RESPONSE,
@@ -30,6 +32,7 @@ import {
   LEFT_RESPONSE,
   LOOP_MODE_LABELS,
   LOOP_SET_TEMPLATE,
+  NOW_PLAYING_EMBED_TITLE,
   PAUSED_RESPONSE,
   PLAY_EMBED_TITLE,
   PLAY_PLAYLIST_ADDED_TEMPLATE,
@@ -42,6 +45,10 @@ import {
   PLAYLIST_LIST_EMBED_TITLE,
   PLAYLIST_LOADED_TEMPLATE,
   PLAYLIST_RENAMED_TEMPLATE,
+  PLAYLIST_SAVED_ADDED_FIELD_NAME,
+  PLAYLIST_SAVED_EMBED_TITLE,
+  PLAYLIST_SAVED_OVERWRITTEN_FIELD_NAME,
+  PLAYLIST_SAVED_TEMPLATE,
   PLAYLIST_SONG_ADDED_TEMPLATE,
   PLAYLIST_SONG_REMOVED_TEMPLATE,
   PLAYLIST_SONGS_EMPTY_RESPONSE,
@@ -51,10 +58,23 @@ import {
   QUEUE_EMPTY_RESPONSE,
   QUEUE_FOOTER_TEMPLATE,
   QUEUE_ITEM_TEMPLATE,
+  QUEUE_MOVED_TEMPLATE,
+  QUEUE_PREVIOUS_TEMPLATE,
   QUEUE_REMOVED_TEMPLATE,
   QUEUE_SHUFFLED_TEMPLATE,
   QUEUE_UPCOMING_HEADER,
   RESUMED_RESPONSE,
+  STATS_EMBED_FOOTER,
+  STATS_EMBED_TITLE,
+  STATS_GUILDS_FIELD_NAME,
+  STATS_MEMORY_FIELD_NAME,
+  STATS_MEMORY_VALUE_TEMPLATE,
+  STATS_PLAYERS_FIELD_NAME,
+  STATS_UPTIME_FIELD_NAME,
+  STATS_UPTIME_TEMPLATE,
+  STATS_VERSION_ENGINES,
+  STATS_VERSION_ITEM_TEMPLATE,
+  STATS_VERSIONS_FIELD_NAME,
   SEARCH_EMBED_FOOTER_TEMPLATE,
   SEARCH_EMBED_TITLE,
   SEARCH_OPTION_DESCRIPTION_TEMPLATE,
@@ -226,11 +246,11 @@ function buildSyncPicker({ results, customId, preferredVideoId }) {
   return new ActionRowBuilder().addComponents(menu);
 }
 
-function buildSongEmbed(song) {
+function buildSongEmbed(song, title = PLAY_EMBED_TITLE) {
   const thumbnail = getPreviewUrl(song.thumbnail);
   const pageUrl = getPreviewUrl(song.url);
   const embed = new EmbedBuilder()
-    .setAuthor({ name: PLAY_EMBED_TITLE })
+    .setAuthor({ name: title })
     .setTitle(formatTitle(song.title))
     .setColor(EMBED_ACCENT_COLOR)
     .addFields(
@@ -252,6 +272,11 @@ function buildSongEmbed(song) {
   }
 
   return embed;
+}
+
+// Embed discreto enviado no canal da sessão pela música que começa a tocar.
+export function buildNowPlayingEmbed(song) {
+  return buildSongEmbed(song, NOW_PLAYING_EMBED_TITLE);
 }
 
 // Cada resultado traz a Song da faixa (metadados oficiais) e o vídeo usado na
@@ -444,6 +469,83 @@ function buildPlaylistDetailsEmbed(playlist) {
     .setDescription(truncateText(description, EMBED_DESCRIPTION_MAX_LENGTH));
 }
 
+// A Fila salva mostra o total resultante e quantas faixas entraram nesta
+// operação, deixando claro quando a playlist existente foi anexada ou trocada.
+function buildPlaylistSavedEmbed(result) {
+  const total = Array.isArray(result.playlist?.songs) ? result.playlist.songs.length : 0;
+  const fieldName = result.overwritten
+    ? PLAYLIST_SAVED_OVERWRITTEN_FIELD_NAME
+    : PLAYLIST_SAVED_ADDED_FIELD_NAME;
+
+  return new EmbedBuilder()
+    .setTitle(PLAYLIST_SAVED_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .setDescription(
+      formatTemplate(PLAYLIST_SAVED_TEMPLATE, {
+        name: truncateText(result.playlist?.name ?? ''),
+        count: total,
+      }),
+    )
+    .addFields({
+      name: fieldName,
+      value: formatText(String(result.count ?? 0), EMBED_FIELD_VALUE_MAX_LENGTH, '0'),
+    });
+}
+
+function formatUptime(uptimeMs) {
+  const totalSeconds = Math.max(0, Math.floor((uptimeMs ?? 0) / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return formatTemplate(STATS_UPTIME_TEMPLATE, { days, hours, minutes, seconds });
+}
+
+function formatVersions(versions) {
+  return Object.entries(STATS_VERSION_ENGINES)
+    .map(([key, name]) =>
+      formatTemplate(STATS_VERSION_ITEM_TEMPLATE, { name, version: versions?.[key] ?? '' }),
+    )
+    .join('\n');
+}
+
+export function buildStatsEmbed(stats) {
+  return new EmbedBuilder()
+    .setTitle(STATS_EMBED_TITLE)
+    .setColor(EMBED_ACCENT_COLOR)
+    .addFields(
+      {
+        name: STATS_UPTIME_FIELD_NAME,
+        value: formatUptime(stats?.uptimeMs),
+        inline: true,
+      },
+      {
+        name: STATS_GUILDS_FIELD_NAME,
+        value: String(stats?.guilds ?? 0),
+        inline: true,
+      },
+      {
+        name: STATS_PLAYERS_FIELD_NAME,
+        value: String(stats?.activePlayers ?? 0),
+        inline: true,
+      },
+      {
+        name: STATS_MEMORY_FIELD_NAME,
+        value: formatTemplate(STATS_MEMORY_VALUE_TEMPLATE, {
+          rss: stats?.memory?.rssMb ?? 0,
+          heap: stats?.memory?.heapMb ?? 0,
+        }),
+        inline: true,
+      },
+      {
+        name: STATS_VERSIONS_FIELD_NAME,
+        value: formatVersions(stats?.versions),
+      },
+    )
+    .setFooter({ text: STATS_EMBED_FOOTER });
+}
+
 function buildSettingsEmbed(settings) {
   const idleSeconds = Math.round((settings?.idleTimeoutMs ?? 0) / 1000);
   return new EmbedBuilder()
@@ -472,6 +574,22 @@ function buildDynamicContent(result) {
       return formatTemplate(QUEUE_CLEARED_TEMPLATE, { count: result.count ?? 0 });
     case RESULT_CODES.QUEUE_SHUFFLED:
       return formatTemplate(QUEUE_SHUFFLED_TEMPLATE, { count: result.count ?? 0 });
+    case RESULT_CODES.QUEUE_MOVED:
+      return result.song?.title
+        ? formatTemplate(QUEUE_MOVED_TEMPLATE, {
+            title: truncateText(result.song.title),
+            from: result.from,
+            to: result.to,
+          })
+        : null;
+    case RESULT_CODES.QUEUE_PREVIOUS:
+      return result.song?.title
+        ? formatTemplate(QUEUE_PREVIOUS_TEMPLATE, { title: truncateText(result.song.title) })
+        : null;
+    case RESULT_CODES.FILTER_APPLIED:
+      return formatTemplate(FILTER_APPLIED_TEMPLATE, {
+        filter: AUDIO_FILTER_LABELS[result.filter] ?? result.filter,
+      });
     case RESULT_CODES.LOOP_SET:
       return formatTemplate(LOOP_SET_TEMPLATE, {
         mode: LOOP_MODE_LABELS[result.mode] ?? result.mode,
@@ -548,6 +666,14 @@ export function buildReply(result) {
 
   if (result.code === RESULT_CODES.SETTINGS_VIEW && result.settings) {
     return { embeds: [buildSettingsEmbed(result.settings)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.PLAYLIST_SAVED && result.playlist) {
+    return { embeds: [buildPlaylistSavedEmbed(result)], flags: MessageFlags.Ephemeral };
+  }
+
+  if (result.code === RESULT_CODES.STATS && result.stats) {
+    return { embeds: [buildStatsEmbed(result.stats)], flags: MessageFlags.Ephemeral };
   }
 
   const content = buildDynamicContent(result) ?? STATIC_MESSAGES[result.code];
