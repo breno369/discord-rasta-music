@@ -220,7 +220,14 @@ export const YT_DLP_ARGS = Object.freeze({
   ]),
   STREAM: Object.freeze(['-f', 'bestaudio', '-g', '--no-playlist']),
 });
-export const YT_DLP_STREAM_ARGS = Object.freeze(['--no-playlist', '-f', 'bestaudio', '-o', '-']);
+export const YT_DLP_STREAM_ARGS = Object.freeze([
+  '--no-playlist',
+  '--no-part',
+  '-f',
+  'bestaudio[ext=webm]/bestaudio[acodec=opus]/bestaudio',
+  '-o',
+  '-',
+]);
 
 export const COMMANDS_DIRECTORY = new URL('../commands/', import.meta.url);
 
