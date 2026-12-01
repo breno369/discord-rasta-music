@@ -425,6 +425,14 @@ export function claimSelection(customId) {
   return true;
 }
 
+export function releaseSelection(customId) {
+  const selection = pendingSelections.get(customId);
+
+  if (selection) {
+    selection.claimed = false;
+  }
+}
+
 export function updateSelection(customId, changes) {
   const selection = pendingSelections.get(customId);
 
@@ -518,9 +526,15 @@ function buildSongs(selection) {
   return [resolveSelectedSong(selection)];
 }
 
+function getResultByValue(selection, value) {
+  const index = Number(value?.split(':').at(-1));
+
+  return selection.results[index] ?? null;
+}
+
 // A busca já está concluída: a fila recebe o vídeo escolhido pelo menu de
 // confirmação, sem nova consulta às plataformas.
-export function enqueueSelection(interaction, customId) {
+export function enqueueSelection(interaction, customId, selectedValue = null) {
   return withGuildLock(interaction.guildId, () =>
     guard(async () => {
       const selection = getSelection(customId);
@@ -529,10 +543,14 @@ export function enqueueSelection(interaction, customId) {
         throw new SessionError(ERROR_CODES.NO_RESULTS, NO_RESULTS_ERROR);
       }
 
+      const selected = selectedValue ? getResultByValue(selection, selectedValue) : null;
+      const songs = selected
+        ? [toPreferredSong(withoutSearchFlags(selected.song), selected.video)]
+        : buildSongs(selection);
       const player = await preparePlayer(interaction);
       const result = await enqueueAndPlay(interaction, player, {
         playlistName: null,
-        songs: buildSongs(selection),
+        songs,
       });
 
       discardSelection(customId);

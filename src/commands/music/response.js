@@ -478,25 +478,34 @@ function buildNoticePayload(errorState) {
 
 // Componentes não aceitam flags: a falha vai como follow-up efêmero e a
 // mensagem da confirmação é desativada para não permitir novo clique.
+async function updateInteraction(interaction, payload) {
+  if (interaction.deferred || interaction.replied) {
+    await interaction.editReply(payload);
+    return;
+  }
+
+  await interaction.update(payload);
+}
+
 export async function dispatchConfirmation(interaction, result, errorState) {
   if (result.ok) {
-    await interaction.update(buildReply(result));
+    await updateInteraction(interaction, buildReply(result));
 
     return;
   }
 
-  await interaction.update({ components: [] });
+  await updateInteraction(interaction, { components: [], embeds: [], content: '' });
   await interaction.followUp({ ...buildNoticePayload(errorState), flags: MessageFlags.Ephemeral });
 }
 
 export async function dispatchSyncResult(interaction, result, errorState) {
   if (result.ok) {
-    await interaction.update(buildReply(result));
+    await updateInteraction(interaction, buildReply(result));
 
     return;
   }
 
-  await interaction.update({ components: [] });
+  await updateInteraction(interaction, { components: [], embeds: [], content: '' });
   await interaction
     .followUp({ ...buildNoticePayload(errorState), flags: MessageFlags.Ephemeral })
     .catch(() => undefined);

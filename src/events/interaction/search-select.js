@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { MessageFlags } from 'discord.js';
 
 import {
+  buildConfirmPayload,
+  buildSyncPickerPayload,
   dispatchConfirmation,
   dispatchSyncResult,
-  replyWithConfirm,
-  replyWithSyncPicker,
 } from '../../commands/music/response.js';
 import {
   CONFIRM_ADD_ACTION,
@@ -20,7 +20,11 @@ import {
   SEARCH_SELECTION_NOT_FOUND_ERROR,
   SEARCH_SELECTION_STALE_ERROR,
 } from '../../constants/errors.js';
-import { CHOICE_BUTTON_ID_PREFIX, SEARCH_MENU_ID_PREFIX } from '../../constants/settings.js';
+import {
+  CHOICE_BUTTON_ID_PREFIX,
+  SEARCH_MENU_ID_PREFIX,
+  SOURCES,
+} from '../../constants/settings.js';
 import * as musicService from '../../services/music-service.js';
 import { logger } from '../../utils/logger.js';
 
@@ -28,12 +32,19 @@ function getErrorState(selection) {
   return selection.errorState ?? { content: SEARCH_SELECTION_FAILED_RESPONSE };
 }
 
-// Menus e botões não aceitam flags: recusas vão como resposta efêmera feita
-// antes de a interação ser reconhecida.
-function notify(interaction, content) {
-  interaction.reply({ content, flags: MessageFlags.Ephemeral }).catch((error) => {
+async function notify(interaction, content) {
+  const payload = { content, flags: MessageFlags.Ephemeral };
+
+  try {
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(payload);
+      return;
+    }
+
+    await interaction.reply(payload);
+  } catch (error) {
     logger.error({ err: error, id: interaction.customId }, SEARCH_SELECTION_FAILED_ERROR);
-  });
+  }
 }
 
 function getOwnedSelection(interaction, customId = interaction.customId) {
@@ -41,27 +52,27 @@ function getOwnedSelection(interaction, customId = interaction.customId) {
 
   if (!selection) {
     logger.error({ id: customId }, SEARCH_SELECTION_NOT_FOUND_ERROR);
-    notify(interaction, SEARCH_SELECTION_FAILED_RESPONSE);
-    return null;
+    return { error: SEARCH_SELECTION_FAILED_RESPONSE };
   }
 
   if (selection.ownerId !== interaction.user.id) {
     logger.warn({ id: customId }, SEARCH_SELECTION_STALE_ERROR);
-    notify(interaction, SEARCH_SELECTION_OWNER_RESPONSE);
-    return null;
+    return { error: SEARCH_SELECTION_OWNER_RESPONSE };
   }
 
-  return selection;
+  return { selection };
 }
 
-// O valor do menu identifica o índice do resultado; o estado é consultado de
-// novo para pegar a cópia atualizada do vídeo escolhido.
 function getSelectedResult(selection, values) {
   const value = values.at(0);
   const index = Number(value?.split(':').at(-1));
   const current = musicService.getSelection(selection.customId) ?? selection;
 
   return current.results[index] ?? null;
+}
+
+async function replyWithSelectionError(interaction, content) {
+  await notify(interaction, content);
 }
 
 export function getChoiceSelectionId(customId) {
@@ -83,12 +94,11 @@ async function pickVideo(interaction, selection) {
 
   if (!result) {
     logger.error({ id: interaction.customId }, SEARCH_SELECTION_NOT_FOUND_ERROR);
-    notify(interaction, SEARCH_SELECTION_FAILED_RESPONSE);
+    await notify(interaction, SEARCH_SELECTION_FAILED_RESPONSE);
     return;
   }
 
   if (result.video.id === selection.preferredVideoId) {
-    await interaction.deferUpdate();
     await interaction
       .followUp({ content: CONFIRM_ALREADY_SELECTED_RESPONSE, flags: MessageFlags.Ephemeral })
       .catch((error) => {
@@ -99,11 +109,12 @@ async function pickVideo(interaction, selection) {
 
   if (!musicService.updateSelection(selection.customId, { preferredVideoId: result.video.id })) {
     logger.warn({ id: interaction.customId }, SEARCH_SELECTION_STALE_ERROR);
-    notify(interaction, getErrorState(selection).content);
+    await dispatchSyncResult(interaction, { ok: false }, getErrorState(selection));
     return;
   }
 
-  await replyWithSyncPicker(interaction, { ...selection, preferredVideoId: result.video.id });
+  const updated = { ...selection, preferredVideoId: result.video.id };
+  await interaction.editReply(buildSyncPickerPayload(updated).payload);
 }
 
 // A confirmação abre com a busca sincronizada: o YouTube devolve a página de
@@ -118,56 +129,109 @@ async function openConfirmation(interaction, selection) {
     return;
   }
 
-  await replyWithConfirm(interaction, musicService.getSelection(customId));
+  const confirmation = musicService.getSelection(customId);
+  await interaction.editReply(buildConfirmPayload(confirmation).payload);
 }
 
 export async function handleSearchSelect(interaction) {
-  const selection = getOwnedSelection(interaction);
+  const owned = getOwnedSelection(interaction);
 
-  if (!selection) {
+  if (owned.error) {
+    await replyWithSelectionError(interaction, owned.error);
     return;
   }
 
+  const { selection } = owned;
+
   try {
+    await interaction.deferUpdate();
+
     if (selection.stage === 'results') {
+      if (selection.source === SOURCES.YOUTUBE) {
+        if (!musicService.claimSelection(selection.customId)) {
+          logger.warn({ id: selection.customId }, SEARCH_SELECTION_STALE_ERROR);
+          await dispatchSyncResult(interaction, { ok: false }, getErrorState(selection));
+          return;
+        }
+
+        const result = await musicService.enqueueSelection(
+          interaction,
+          selection.customId,
+          interaction.values?.[0],
+        );
+
+        if (!result.ok) {
+          musicService.releaseSelection(selection.customId);
+        }
+
+        await dispatchSyncResult(interaction, result, getErrorState(selection));
+        return;
+      }
+
       await openConfirmation(interaction, selection);
       return;
     }
 
     await pickVideo(interaction, selection);
   } catch (error) {
-    logger.error({ err: error, id: interaction.customId }, SEARCH_SELECTION_FAILED_ERROR);
+    logger.error(
+      {
+        err: error,
+        customId: interaction.customId,
+        values: interaction.values ?? null,
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+      },
+      SEARCH_SELECTION_FAILED_ERROR,
+    );
     await dispatchSyncResult(interaction, { ok: false }, getErrorState(selection));
   }
 }
 
 export async function handleSearchAdd(interaction) {
   const { selectionId, action } = parseChoiceButtonId(interaction.customId);
-  const selection = getOwnedSelection(interaction, selectionId);
+  const owned = getOwnedSelection(interaction, selectionId);
 
-  if (!selection) {
+  if (owned.error) {
+    await replyWithSelectionError(interaction, owned.error);
     return;
   }
+
+  const { selection } = owned;
 
   if (action !== CONFIRM_ADD_ACTION) {
-    notify(interaction, SEARCH_SELECTION_FAILED_RESPONSE);
-    return;
-  }
-
-  if (!musicService.claimSelection(selectionId)) {
-    logger.warn({ id: selectionId }, SEARCH_SELECTION_STALE_ERROR);
-    notify(interaction, getErrorState(selection).content);
+    await replyWithSelectionError(interaction, SEARCH_SELECTION_FAILED_RESPONSE);
     return;
   }
 
   try {
-    await dispatchConfirmation(
-      interaction,
-      await musicService.enqueueSelection(interaction, selectionId),
-      getErrorState(selection),
-    );
+    await interaction.deferUpdate();
+
+    if (!musicService.claimSelection(selectionId)) {
+      logger.warn({ id: selectionId }, SEARCH_SELECTION_STALE_ERROR);
+      await dispatchSyncResult(interaction, { ok: false }, getErrorState(selection));
+      return;
+    }
+
+    const result = await musicService.enqueueSelection(interaction, selectionId);
+
+    if (!result.ok) {
+      musicService.releaseSelection(selectionId);
+    }
+
+    await dispatchConfirmation(interaction, result, getErrorState(selection));
   } catch (error) {
-    logger.error({ err: error, id: selectionId }, SEARCH_SELECTION_FAILED_ERROR);
+    musicService.releaseSelection(selectionId);
+    logger.error(
+      {
+        err: error,
+        customId: interaction.customId,
+        values: interaction.values ?? null,
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+      },
+      SEARCH_SELECTION_FAILED_ERROR,
+    );
     await dispatchSyncResult(interaction, { ok: false }, getErrorState(selection));
   }
 }
