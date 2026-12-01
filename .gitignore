@@ -19,6 +19,7 @@ yarn-error.log*
 # Temporary files
 temp/
 tmp/
+--Frag*
 
 # Coverage
 coverage/
