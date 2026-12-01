@@ -7,7 +7,7 @@ export const PING_RESPONSE = 'Pong! O bot está online e respondendo.';
 export const PLAY_COMMAND_NAME = 'play';
 export const PLAY_COMMAND_DESCRIPTION = 'Adiciona uma música à fila e reproduz.';
 export const PLAY_QUERY_OPTION_NAME = 'query';
-export const PLAY_QUERY_OPTION_DESCRIPTION = 'URL de áudio ou termo de busca da música.';
+export const PLAY_QUERY_OPTION_DESCRIPTION = 'URL de música, playlist ou termo de busca da música.';
 
 export const PAUSE_COMMAND_NAME = 'pause';
 export const PAUSE_COMMAND_DESCRIPTION = 'Pausa a reprodução atual.';
@@ -86,8 +86,12 @@ export const INSUFFICIENT_UPCOMING_RESPONSE =
   'Não há músicas suficientes nas próximas da fila para esta operação.';
 export const INVALID_LOOP_MODE_RESPONSE = 'O modo de repetição informado é inválido.';
 export const INVALID_VOLUME_RESPONSE = 'O volume informado está fora do intervalo permitido.';
+export const QUEUE_FULL_RESPONSE = 'A fila atingiu o limite máximo de músicas.';
 
 export const PLAY_ADDED_TEMPLATE = 'Adicionada à fila: **{title}**.';
+export const PLAY_PLAYLIST_ADDED_TEMPLATE =
+  'Playlist **{name}** adicionada: {count} faixa(s) enfileirada(s).';
+export const PLAYLIST_FALLBACK_NAME = 'Playlist';
 export const PAUSED_RESPONSE = 'Reprodução pausada.';
 export const RESUMED_RESPONSE = 'Reprodução retomada.';
 export const SKIPPED_RESPONSE = 'Música pulada.';

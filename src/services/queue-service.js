@@ -10,6 +10,12 @@ export function addSong(guildId, song) {
   return queue ? queue.add(song) : 0;
 }
 
+export function addSongs(guildId, songs) {
+  const queue = findQueue(guildId);
+
+  return queue ? queue.addMany(songs) : 0;
+}
+
 export function removeSong(guildId, song) {
   const queue = findQueue(guildId);
 

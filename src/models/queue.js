@@ -1,4 +1,4 @@
-import { LOOP_MODES } from '../constants/settings.js';
+import { LOOP_MODES, MAX_QUEUE_SIZE } from '../constants/settings.js';
 
 export class Queue {
   #current = null;
@@ -7,9 +7,28 @@ export class Queue {
   #loopMode = LOOP_MODES.OFF;
 
   add(song) {
+    if (this.isFull()) {
+      return this.size();
+    }
+
     this.#upcoming.push(song);
 
     return this.size();
+  }
+
+  addMany(songs) {
+    let added = 0;
+
+    for (const song of songs) {
+      if (this.isFull()) {
+        break;
+      }
+
+      this.add(song);
+      added += 1;
+    }
+
+    return added;
   }
 
   remove(song) {
@@ -98,6 +117,10 @@ export class Queue {
 
   isEmpty() {
     return this.#current === null && this.#upcoming.length === 0;
+  }
+
+  isFull() {
+    return this.size() >= MAX_QUEUE_SIZE;
   }
 
   getCurrent() {

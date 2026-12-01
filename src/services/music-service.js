@@ -16,6 +16,7 @@ import {
   PLAYBACK_FAILED_RESPONSE,
   PLAY_QUERY_OPTION_NAME,
   QUEUE_EMPTY_RESPONSE,
+  QUEUE_FULL_RESPONSE,
   QUEUE_POSITION_OPTION_NAME,
   SOURCE_FAILED_RESPONSE,
   UNSUPPORTED_SOURCE_RESPONSE,
@@ -25,9 +26,11 @@ import {
 } from '../constants/commands.js';
 import {
   PLAYBACK_ERROR,
+  QUEUE_FULL_ERROR,
   SERVICE_FAILED_ERROR,
   SOURCE_RESOLUTION_ERROR,
   STREAM_RESOLUTION_ERROR,
+  UNSUPPORTED_SOURCE_ERROR,
   VOICE_CONNECTION_ERROR,
 } from '../constants/errors.js';
 import {
@@ -39,7 +42,6 @@ import {
 } from '../constants/settings.js';
 import { resolve as resolveAudioInput } from '../download/downloader.js';
 import { destroyGuild, ensureGuild, getGuild } from '../models/guild.js';
-import { Song } from '../models/song.js';
 import { resolveInput } from '../sources/index.js';
 import { logger } from '../utils/logger.js';
 import { validateVoiceChannel, validateVoiceState } from '../validators/channel.js';
@@ -72,6 +74,7 @@ const RESPONSE_MESSAGES = Object.freeze({
   [ERROR_CODES.INVALID_LOOP_MODE]: INVALID_LOOP_MODE_RESPONSE,
   [ERROR_CODES.INVALID_VOLUME]: INVALID_VOLUME_RESPONSE,
   [ERROR_CODES.QUEUE_EMPTY]: QUEUE_EMPTY_RESPONSE,
+  [ERROR_CODES.QUEUE_FULL]: QUEUE_FULL_RESPONSE,
   [ERROR_CODES.SOURCE_FAILED]: SOURCE_FAILED_RESPONSE,
   [ERROR_CODES.DOWNLOAD_FAILED]: DOWNLOAD_FAILED_RESPONSE,
   [ERROR_CODES.VOICE_FAILED]: VOICE_FAILED_RESPONSE,
@@ -142,13 +145,18 @@ async function guard(operation) {
   }
 }
 
-async function resolveSong(input, requestedBy) {
+async function resolveSongs(input, requestedBy) {
   try {
-    const metadata = await resolveInput(input);
-
-    return new Song({ ...metadata, requestedBy });
+    return await resolveInput(input, { requestedBy });
   } catch (error) {
-    throw new SessionError(ERROR_CODES.SOURCE_FAILED, SOURCE_RESOLUTION_ERROR, error);
+    const code =
+      error?.code === ERROR_CODES.UNSUPPORTED_SOURCE
+        ? ERROR_CODES.UNSUPPORTED_SOURCE
+        : ERROR_CODES.SOURCE_FAILED;
+    const message =
+      code === ERROR_CODES.UNSUPPORTED_SOURCE ? UNSUPPORTED_SOURCE_ERROR : SOURCE_RESOLUTION_ERROR;
+
+    throw new SessionError(code, message, error);
   }
 }
 
@@ -194,6 +202,19 @@ function getPlayer(interaction, { validateVoice = true } = {}) {
   return player;
 }
 
+function buildPlayResult({ playlistName, songs, addedCount }) {
+  if (playlistName !== null) {
+    return {
+      ok: true,
+      code: RESULT_CODES.PLAY_PLAYLIST_ADDED,
+      playlistName,
+      count: addedCount,
+    };
+  }
+
+  return { ok: true, code: RESULT_CODES.PLAY_ADDED, song: songs[0] };
+}
+
 export function play(interaction) {
   return withGuildLock(interaction.guildId, () =>
     guard(async () => {
@@ -214,19 +235,25 @@ export function play(interaction) {
       player.cancelIdleTimer();
 
       try {
-        const song = await resolveSong(input, interaction.user.id);
+        const { playlistName, songs } = await resolveSongs(input, interaction.user.id);
+        const addedCount = queueService.addSongs(guildId, songs);
 
-        queueService.addSong(guildId, song);
+        if (addedCount === 0) {
+          throw new SessionError(ERROR_CODES.QUEUE_FULL, QUEUE_FULL_ERROR);
+        }
+
         queueService.promoteCurrent(guildId);
 
-        if (player.isBusy()) {
-          return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+        const result = buildPlayResult({ playlistName, songs, addedCount });
+
+        if (player.isBusy() || player.getState() !== PLAYER_STATES.IDLE) {
+          return result;
         }
 
         const currentSong = player.getCurrentSong();
 
         if (!currentSong) {
-          return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+          return result;
         }
 
         let audioInput = null;
@@ -240,7 +267,7 @@ export function play(interaction) {
 
         await player.play(currentSong, audioInput);
 
-        return { ok: true, code: RESULT_CODES.PLAY_ADDED, song };
+        return result;
       } catch (error) {
         if (player.getState() === PLAYER_STATES.IDLE && !player.isBusy()) {
           player.skip();

@@ -10,6 +10,8 @@ import {
   LOOP_SET_TEMPLATE,
   PAUSED_RESPONSE,
   PLAY_ADDED_TEMPLATE,
+  PLAY_PLAYLIST_ADDED_TEMPLATE,
+  PLAYLIST_FALLBACK_NAME,
   QUEUE_CLEARED_TEMPLATE,
   QUEUE_CURRENT_TEMPLATE,
   QUEUE_EMBED_TITLE,
@@ -99,6 +101,11 @@ function buildDynamicContent(result) {
       return result.song?.title
         ? formatTemplate(PLAY_ADDED_TEMPLATE, { title: truncateText(result.song.title) })
         : null;
+    case RESULT_CODES.PLAY_PLAYLIST_ADDED:
+      return formatTemplate(PLAY_PLAYLIST_ADDED_TEMPLATE, {
+        name: truncateText(result.playlistName || PLAYLIST_FALLBACK_NAME),
+        count: result.count ?? 0,
+      });
     case RESULT_CODES.QUEUE_REMOVED:
       return result.song?.title
         ? formatTemplate(QUEUE_REMOVED_TEMPLATE, { title: truncateText(result.song.title) })
