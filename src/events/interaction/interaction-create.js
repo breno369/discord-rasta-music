@@ -14,6 +14,22 @@ import {
   isSearchMenu,
 } from './search-select.js';
 
+function serializeOptions(options = []) {
+  return options.map((option) => ({
+    name: option.name,
+    value: option.value ?? null,
+    ...(option.options?.length ? { options: serializeOptions(option.options) } : {}),
+  }));
+}
+
+function getSubcommand(interaction) {
+  try {
+    return interaction.options.getSubcommand(false);
+  } catch {
+    return null;
+  }
+}
+
 export const eventName = Events.InteractionCreate;
 
 async function sendFailureResponse(interaction) {
@@ -61,13 +77,33 @@ async function handleSearchComponent(interaction) {
 
     await handleSearchSelect(interaction);
   } catch (error) {
-    logger.error({ err: error, id: interaction.customId }, INTERACTION_ROUTING_FAILED_ERROR);
+    logger.error(
+      {
+        err: error,
+        customId: interaction.customId,
+        values: interaction.values ?? null,
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+      },
+      INTERACTION_ROUTING_FAILED_ERROR,
+    );
     await sendFailureResponse(interaction);
   }
 }
 
 export async function handler(interaction) {
   if (isSearchComponent(interaction)) {
+    logger.info(
+      {
+        componentType: interaction.componentType,
+        customId: interaction.customId,
+        values: interaction.values ?? null,
+        guildId: interaction.guildId,
+        channelId: interaction.channelId,
+        userId: interaction.user.id,
+      },
+      'Interaction component received.',
+    );
     await handleSearchComponent(interaction);
     return;
   }
@@ -75,6 +111,21 @@ export async function handler(interaction) {
   if (!interaction.isChatInputCommand()) {
     return;
   }
+
+  const subcommand = getSubcommand(interaction);
+  const options = serializeOptions(interaction.options.data);
+
+  logger.info(
+    {
+      command: interaction.commandName,
+      subcommand,
+      options,
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      userId: interaction.user.id,
+    },
+    'Slash command received.',
+  );
 
   const command = getCommand(interaction.commandName);
 
@@ -91,7 +142,13 @@ export async function handler(interaction) {
     await command.respond(interaction);
   } catch (error) {
     logger.error(
-      { err: error, command: interaction.commandName },
+      {
+        err: error,
+        command: interaction.commandName,
+        options,
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+      },
       INTERACTION_ROUTING_FAILED_ERROR,
     );
     await sendFailureResponse(interaction);
