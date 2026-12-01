@@ -299,10 +299,12 @@ Implementação concreta
 
 ### Fixed — Streaming and Search Interaction
 
-- Alterado o stream do `yt-dlp` para `bestaudio[ext=webm]/bestaudio[acodec=opus]/bestaudio` com `--no-part`, evitando containers fragmentados que causavam `FFmpeg Exit code: 183` e arquivos `--Frag*` residuais.
-- Removidas as escolhas `Spotify` e `Local` da opção `source` do `/play` para buscas textuais, mantendo `Automático`, `YouTube` e `SoundCloud`; URLs do Spotify coladas continuam sendo detectadas automaticamente.
-- Corrigido o fluxo de componentes do `/search` para chamar `deferUpdate()` antes de qualquer operação assíncrona, responder via `editReply()`/`followUp()` e registrar falhas com `logger.error`.
-- Quando um resultado do `/search` já é do YouTube, a seleção passa a enfileirar diretamente, sem a tela redundante "Escolha a versão", atualizando a mensagem efêmera com o embed de confirmação.
+- Ajustado o pipeline de streaming `yt-dlp` → FFmpeg para formatos progressivos compatíveis com `pipe:0`, com `--no-part --hls-use-mpegts`, preservando 100% dos bytes desde o byte 0 durante a detecção de saúde do candidato em `downloader.resolve()`.
+- Adicionados `-analyzeduration 10000000 -probesize 10000000` antes de `-i pipe:0` no FFmpeg e registrados logs de falha com argumentos executados e prévia hex dos primeiros 32 bytes do input.
+- Aumentado o limite de stdout JSON do `yt-dlp` para 16 MB (`YT_DLP_JSON_MAX_BUFFER_BYTES`), evitando falhas em metadados extensos.
+- Corrigido o fluxo de componentes do `/search` para diferir atualizações antes de operações assíncronas, responder por `editReply()`/`followUp()` e evitar payloads vazios em falhas/expiração (`components: []` com conteúdo de fallback).
+- Removidas as escolhas `Spotify` e `Local` da opção `source` do `/play` para buscas textuais, mantendo `Automático`, `YouTube` e `SoundCloud`; URLs do Spotify coladas continuam com detecção automática.
+- Alterado o `/search` para enfileirar diretamente resultados do YouTube, atualizando a mensagem efêmera com confirmação sem a etapa redundante de escolha de versão.
 
 ### Added — Interaction Logging
 
