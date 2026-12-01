@@ -1,0 +1,38 @@
+# Dependências e artefatos que a imagem instala/reconstrói sozinha.
+node_modules
+**/node_modules
+coverage
+dist
+
+# Ambiente e segredos: variáveis são injetadas em tempo de execução.
+.env
+.env.*
+!.env.example
+
+# Dados de execução não devem entrar na imagem.
+data
+logs
+temp
+tmp
+
+# Ferramentas de desenvolvimento e repositório.
+.git
+.gitignore
+.husky
+.vscode
+.idea
+dev-only
+docs
+tests
+bin
+
+# Documentação e metadados locais.
+*.md
+!README.md
+*.log
+.DS_Store
+Thumbs.db
+
+# Arquivos Docker
+Dockerfile
+.dockerignore

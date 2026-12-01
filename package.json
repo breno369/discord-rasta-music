@@ -12,6 +12,8 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "check": "pnpm format:check && pnpm lint",
+    "test": "node --test",
+    "test:watch": "node --test --watch",
     "prepare": "husky"
   },
   "lint-staged": {
