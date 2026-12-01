@@ -1,8 +1,11 @@
 import { Player } from '../audio/player.js';
 import {
+  ADMIN_PERMISSION_RESPONSE,
   COMMAND_FAILURE_RESPONSE,
   DOWNLOAD_FAILED_RESPONSE,
+  INVALID_IDLE_TIMEOUT_RESPONSE,
   INVALID_LOOP_MODE_RESPONSE,
+  INVALID_PLAYLIST_NAME_RESPONSE,
   INVALID_QUERY_RESPONSE,
   INVALID_QUEUE_POSITION_RESPONSE,
   INVALID_STATE_RESPONSE,
@@ -17,6 +20,10 @@ import {
   PLAYBACK_FAILED_RESPONSE,
   PLAY_QUERY_OPTION_NAME,
   PLAY_SOURCE_OPTION_NAME,
+  PLAYLIST_ALREADY_EXISTS_RESPONSE,
+  PLAYLIST_FULL_RESPONSE,
+  PLAYLIST_NOT_FOUND_RESPONSE,
+  PLAYLIST_SONG_NOT_FOUND_RESPONSE,
   QUEUE_EMPTY_RESPONSE,
   QUEUE_FULL_RESPONSE,
   QUEUE_POSITION_OPTION_NAME,
@@ -24,14 +31,18 @@ import {
   SEARCH_RESULT_OPTION_VALUE,
   SEARCH_SOURCE_OPTION_NAME,
   SOURCE_FAILED_RESPONSE,
+  STORAGE_FAILED_RESPONSE,
   UNSUPPORTED_SOURCE_RESPONSE,
   VOICE_CHANNEL_MISMATCH_RESPONSE,
   VOICE_FAILED_RESPONSE,
   VOLUME_LEVEL_OPTION_NAME,
 } from '../constants/commands.js';
 import {
+  INVALID_IDLE_TIMEOUT_ERROR,
+  INVALID_PLAYLIST_NAME_ERROR,
   NO_RESULTS_ERROR,
   PLAYBACK_ERROR,
+  PLAYLIST_NOT_FOUND_ERROR,
   QUEUE_FULL_ERROR,
   SEARCH_SELECTION_FAILED_ERROR,
   SERVICE_FAILED_ERROR,
@@ -41,7 +52,12 @@ import {
   VOICE_CONNECTION_ERROR,
 } from '../constants/errors.js';
 import {
+  DEFAULT_IDLE_TIMEOUT_MS,
+  DEFAULT_VOLUME,
   ERROR_CODES,
+  MAX_HISTORY_ITEMS,
+  MAX_IDLE_TIMEOUT_MS,
+  MIN_IDLE_TIMEOUT_MS,
   MIN_SHUFFLE_TRACKS,
   PLAYER_STATES,
   QUEUE_DISPLAY_LIMIT,
@@ -75,7 +91,10 @@ import { validatePlayInput } from '../validators/url.js';
 import { connect } from '../voice/join.js';
 import { disconnect as disconnectVoice } from '../voice/leave.js';
 import { getVoiceChannelId } from '../voice/state.js';
+import * as historyService from './history-service.js';
+import * as playlistService from './playlist-service.js';
 import * as queueService from './queue-service.js';
+import * as settingsStorage from '../storage/settings.js';
 
 const RESPONSE_MESSAGES = Object.freeze({
   [ERROR_CODES.USER_NOT_IN_VOICE]: NO_VOICE_CHANNEL_RESPONSE,
@@ -97,6 +116,14 @@ const RESPONSE_MESSAGES = Object.freeze({
   [ERROR_CODES.DOWNLOAD_FAILED]: DOWNLOAD_FAILED_RESPONSE,
   [ERROR_CODES.VOICE_FAILED]: VOICE_FAILED_RESPONSE,
   [ERROR_CODES.PLAYBACK_FAILED]: PLAYBACK_FAILED_RESPONSE,
+  [ERROR_CODES.INVALID_PLAYLIST_NAME]: INVALID_PLAYLIST_NAME_RESPONSE,
+  [ERROR_CODES.PLAYLIST_NOT_FOUND]: PLAYLIST_NOT_FOUND_RESPONSE,
+  [ERROR_CODES.PLAYLIST_ALREADY_EXISTS]: PLAYLIST_ALREADY_EXISTS_RESPONSE,
+  [ERROR_CODES.PLAYLIST_FULL]: PLAYLIST_FULL_RESPONSE,
+  [ERROR_CODES.PLAYLIST_SONG_NOT_FOUND]: PLAYLIST_SONG_NOT_FOUND_RESPONSE,
+  [ERROR_CODES.INVALID_IDLE_TIMEOUT]: INVALID_IDLE_TIMEOUT_RESPONSE,
+  [ERROR_CODES.ADMIN_PERMISSION]: ADMIN_PERMISSION_RESPONSE,
+  [ERROR_CODES.STORAGE_FAILED]: STORAGE_FAILED_RESPONSE,
 });
 
 const playLocks = new Map();
@@ -221,9 +248,19 @@ async function resolveStream(song) {
   }
 }
 
+async function getGuildSettings(guildId) {
+  try {
+    return await settingsStorage.load(guildId);
+  } catch (error) {
+    logger.error({ err: error, guildId }, 'Failed to load guild settings.');
+    return { defaultVolume: DEFAULT_VOLUME, idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS };
+  }
+}
+
 async function createSession(interaction, channel) {
   const { guildId } = interaction;
   const onExpire = () => disconnect(guildId);
+  const settings = await getGuildSettings(guildId);
 
   try {
     await connect(channel, { onDisconnect: onExpire });
@@ -231,11 +268,26 @@ async function createSession(interaction, channel) {
     throw new SessionError(ERROR_CODES.VOICE_FAILED, VOICE_CONNECTION_ERROR, error);
   }
 
-  const player = new Player({ guildId, resolveStream, onExpire });
+  const player = new Player({
+    guildId,
+    resolveStream,
+    onExpire,
+    onSongStarted: handleSongStarted,
+    volume: settings.defaultVolume,
+    idleTimeoutMs: settings.idleTimeoutMs,
+  });
   const guild = ensureGuild({ id: guildId, name: interaction.guild?.name ?? '' });
   guild.setPlayer(player);
 
   return player;
+}
+
+async function handleSongStarted(song, guildId) {
+  try {
+    await historyService.add(guildId, song, MAX_HISTORY_ITEMS);
+  } catch (error) {
+    logger.error({ err: error, guildId, songId: song?.id }, 'Failed to persist history entry.');
+  }
 }
 
 function getPlayer(interaction, { validateVoice = true } = {}) {
@@ -762,6 +814,175 @@ export function disconnect(guildId) {
   destroyGuild(guildId);
 
   return true;
+}
+
+export function history(interaction) {
+  return guard(async () => {
+    const items = await historyService.get(interaction.guildId, MAX_HISTORY_ITEMS);
+    return { ok: true, code: RESULT_CODES.HISTORY, items };
+  });
+}
+
+export function historyClear(interaction) {
+  return guard(async () => {
+    await historyService.clear(interaction.guildId);
+    return { ok: true, code: RESULT_CODES.HISTORY_CLEARED };
+  });
+}
+
+function assertPlaylistName(name) {
+  const normalized = typeof name === 'string' ? name.trim() : '';
+  if (!normalized) {
+    throw new SessionError(ERROR_CODES.INVALID_PLAYLIST_NAME, INVALID_PLAYLIST_NAME_ERROR);
+  }
+  return normalized;
+}
+
+export function playlistCreate(interaction, name) {
+  return guard(async () => {
+    const playlist = await playlistService.create(
+      interaction.guildId,
+      assertPlaylistName(name),
+      interaction.user.id,
+    );
+    return { ok: true, code: RESULT_CODES.PLAYLIST_CREATED, playlist };
+  });
+}
+
+export function playlistDelete(interaction, name) {
+  return guard(async () => {
+    const playlist = await playlistService.deletePlaylist(
+      interaction.guildId,
+      assertPlaylistName(name),
+    );
+    return { ok: true, code: RESULT_CODES.PLAYLIST_DELETED, playlist };
+  });
+}
+
+export function playlistRename(interaction, name, newName) {
+  return guard(async () => {
+    const playlist = await playlistService.rename(
+      interaction.guildId,
+      assertPlaylistName(name),
+      assertPlaylistName(newName),
+    );
+    return { ok: true, code: RESULT_CODES.PLAYLIST_RENAMED, playlist, oldName: name };
+  });
+}
+
+export function playlistAddCurrent(interaction, name) {
+  return guard(async () => {
+    const player = getPlayer(interaction, { validateVoice: false });
+    const current = player.getCurrentSong();
+    if (!current) {
+      throw new SessionError(ERROR_CODES.NO_CURRENT_SONG, NO_CURRENT_SONG_RESPONSE);
+    }
+    const playlist = await playlistService.addSong(
+      interaction.guildId,
+      assertPlaylistName(name),
+      current,
+    );
+    return { ok: true, code: RESULT_CODES.PLAYLIST_SONG_ADDED, playlist, song: current };
+  });
+}
+
+export function playlistRemoveSong(interaction, name, position) {
+  return guard(async () => {
+    const result = await playlistService.removeSong(
+      interaction.guildId,
+      assertPlaylistName(name),
+      position,
+    );
+    return {
+      ok: true,
+      code: RESULT_CODES.PLAYLIST_SONG_REMOVED,
+      playlist: result.playlist,
+      song: result.song,
+    };
+  });
+}
+
+export function playlistList(interaction) {
+  return guard(async () => {
+    const playlists = await playlistService.getAll(interaction.guildId);
+    return { ok: true, code: RESULT_CODES.PLAYLIST_LIST, playlists };
+  });
+}
+
+export function playlistView(interaction, name) {
+  return guard(async () => {
+    const playlist = await playlistService.get(interaction.guildId, assertPlaylistName(name));
+    if (!playlist) {
+      throw new SessionError(ERROR_CODES.PLAYLIST_NOT_FOUND, PLAYLIST_NOT_FOUND_ERROR);
+    }
+    return { ok: true, code: RESULT_CODES.PLAYLIST_DETAILS, playlist };
+  });
+}
+
+export function playlistPlay(interaction, name) {
+  return withGuildLock(interaction.guildId, () =>
+    guard(async () => {
+      const playlist = await playlistService.get(interaction.guildId, assertPlaylistName(name));
+      if (!playlist) {
+        throw new SessionError(ERROR_CODES.PLAYLIST_NOT_FOUND, PLAYLIST_NOT_FOUND_ERROR);
+      }
+      const songs = playlist.songs.map(
+        (record) => new Song({ ...record, addedAt: new Date(record.addedAt ?? Date.now()) }),
+      );
+      if (songs.length === 0) {
+        throw new SessionError(ERROR_CODES.QUEUE_EMPTY, QUEUE_EMPTY_RESPONSE);
+      }
+
+      const player = await preparePlayer(interaction);
+      const result = await enqueueAndPlay(interaction, player, {
+        playlistName: playlist.name,
+        songs,
+      });
+      return { ...result, code: RESULT_CODES.PLAYLIST_LOADED };
+    }),
+  );
+}
+
+function validateIdleTimeout(seconds) {
+  const ms = Number(seconds) * 1000;
+  if (!Number.isInteger(seconds) || ms < MIN_IDLE_TIMEOUT_MS || ms > MAX_IDLE_TIMEOUT_MS) {
+    throw new SessionError(ERROR_CODES.INVALID_IDLE_TIMEOUT, INVALID_IDLE_TIMEOUT_ERROR);
+  }
+  return ms;
+}
+
+export function settingsView(interaction) {
+  return guard(async () => {
+    const settings = await settingsStorage.load(interaction.guildId);
+    return { ok: true, code: RESULT_CODES.SETTINGS_VIEW, settings };
+  });
+}
+
+export function settingsUpdate(interaction, changes) {
+  return guard(async () => {
+    const settings = await settingsStorage.update(interaction.guildId, changes);
+    const player = getGuild(interaction.guildId)?.getPlayer();
+    if (player) {
+      if (Number.isInteger(changes.defaultVolume)) {
+        player.setVolume(settings.defaultVolume);
+      }
+    }
+    return { ok: true, code: RESULT_CODES.SETTINGS_UPDATED, settings };
+  });
+}
+
+export function settingsSetVolume(interaction, level) {
+  return guard(async () => {
+    const value = validateVolumeLevel(level);
+    return settingsUpdate(interaction, { defaultVolume: value });
+  });
+}
+
+export function settingsSetIdle(interaction, seconds) {
+  return guard(async () => {
+    const idleTimeoutMs = validateIdleTimeout(seconds);
+    return settingsUpdate(interaction, { idleTimeoutMs });
+  });
 }
 
 export function hasSession(guildId) {
