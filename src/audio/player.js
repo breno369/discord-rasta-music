@@ -11,8 +11,8 @@ import {
   VOICE_CONNECTION_ERROR,
 } from '../constants/errors.js';
 import {
+  DEFAULT_IDLE_TIMEOUT_MS,
   DEFAULT_VOLUME,
-  IDLE_TIMEOUT_MS,
   LOOP_MODES,
   PLAYBACK_MAX_CONSECUTIVE_FAILURES,
   PLAYBACK_START_TIMEOUT_MS,
@@ -36,10 +36,12 @@ export class Player {
   #guildId;
   #resolveStream;
   #onExpire;
+  #onSongStarted;
   #audioPlayer;
   #queue;
   #state;
   #volume;
+  #idleTimeoutMs;
   #resource;
   #subscription;
   #idleTimer;
@@ -50,14 +52,23 @@ export class Player {
   #advancing;
   #advanceRequested;
 
-  constructor({ guildId, resolveStream, onExpire }) {
+  constructor({
+    guildId,
+    resolveStream,
+    onExpire,
+    onSongStarted = null,
+    volume = DEFAULT_VOLUME,
+    idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
+  }) {
     this.#guildId = guildId;
     this.#resolveStream = resolveStream;
     this.#onExpire = onExpire;
+    this.#onSongStarted = onSongStarted;
     this.#audioPlayer = createAudioPlayer();
     this.#queue = createQueue();
     this.#state = PLAYER_STATES.IDLE;
-    this.#volume = DEFAULT_VOLUME;
+    this.#volume = clampVolume(volume);
+    this.#idleTimeoutMs = idleTimeoutMs;
     this.#resource = null;
     this.#subscription = null;
     this.#idleTimer = null;
@@ -133,6 +144,9 @@ export class Player {
       }
 
       this.#setState(PLAYER_STATES.PLAYING);
+      void Promise.resolve(this.#onSongStarted?.(song, this.#guildId)).catch((error) => {
+        logger.error({ err: error, guildId: this.#guildId }, PLAYBACK_ERROR);
+      });
 
       return true;
     } catch (error) {
@@ -433,7 +447,7 @@ export class Player {
 
     this.#idleTimer = setTimeout(() => {
       void this.#handleExpiration();
-    }, IDLE_TIMEOUT_MS);
+    }, this.#idleTimeoutMs);
   }
 
   async #handleExpiration() {
