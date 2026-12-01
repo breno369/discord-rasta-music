@@ -297,6 +297,19 @@ Implementação concreta
 - Corrigido o menu do `/search` para exibir os 5 resultados com seus títulos reais e abrir a confirmação de vídeo, permitindo trocar o vídeo antes de adicionar à fila.
 - Isoladas falhas da busca e da seleção com `logger.error` em `search.js`, `search-select.js` e `interaction-create.js`, mantendo respostas efêmeras curtas para menus e botões.
 
+### Fixed — Streaming and Search Interaction
+
+- Alterado o stream do `yt-dlp` para `bestaudio[ext=webm]/bestaudio[acodec=opus]/bestaudio` com `--no-part`, evitando containers fragmentados que causavam `FFmpeg Exit code: 183` e arquivos `--Frag*` residuais.
+- Removidas as escolhas `Spotify` e `Local` da opção `source` do `/play` para buscas textuais, mantendo `Automático`, `YouTube` e `SoundCloud`; URLs do Spotify coladas continuam sendo detectadas automaticamente.
+- Corrigido o fluxo de componentes do `/search` para chamar `deferUpdate()` antes de qualquer operação assíncrona, responder via `editReply()`/`followUp()` e registrar falhas com `logger.error`.
+- Quando um resultado do `/search` já é do YouTube, a seleção passa a enfileirar diretamente, sem a tela redundante "Escolha a versão", atualizando a mensagem efêmera com o embed de confirmação.
+
+### Added — Interaction Logging
+
+- Adicionados logs `logger.info` para comandos slash recebidos, incluindo comando, subcomando, opções serializadas, guild, canal e usuário.
+- Adicionados logs `logger.info` para componentes de busca (`StringSelectMenu`/botão), incluindo tipo, `customId`, valores, guild, canal e usuário.
+- Enriquecidos logs `logger.error` de roteamento de comandos e seleção do `/search` com contexto de interação (`command`/`options`/`customId`/`values`/`guildId`/`userId`).
+
 ### Changed — Play Feedback
 
 - Substituída a resposta textual de `PLAY_ADDED` por um embed com título completo, autor/canal, duração formatada, fonte (`YouTube`, `SoundCloud`, `Spotify`, `Local`) e thumbnail.
