@@ -306,11 +306,28 @@ Implementação concreta
 - Removidas as escolhas `Spotify` e `Local` da opção `source` do `/play` para buscas textuais, mantendo `Automático`, `YouTube` e `SoundCloud`; URLs do Spotify coladas continuam com detecção automática.
 - Alterado o `/search` para enfileirar diretamente resultados do YouTube, atualizando a mensagem efêmera com confirmação sem a etapa redundante de escolha de versão.
 
+### Added — Persistence, History, Playlists and Settings
+
+- Implementada a entidade `Playlist` e a camada de persistência JSON assíncrona em `data/` com escrita atômica, isolamento por `guildId` e módulos dedicados para histórico, playlists, configurações e cache.
+- Implementados os serviços de histórico e playlists, com registro automático da faixa iniciada no player e operações de criação, listagem, renomeação, remoção, adição/remoção de músicas e carregamento em lote na fila.
+- Adicionados os comandos `/history` (`ver`, `limpar`), `/playlist` (`criar`, `deletar`, `renomear`, `adicionar`, `remover`, `listar`, `ver`, `tocar`) e `/settings` (`ver`, `volume`, `idle`), com respostas efêmeras e validação administrativa para alterações de configuração.
+- Persistidas configurações por guild (`defaultVolume`, `idleTimeoutMs`) e aplicadas automaticamente na criação do `Player`.
+
+### Added — Help Command
+
+- Criado o comando `/help` com listagem dinâmica dos comandos ativos, agrupada por categoria e com detalhes de subcomandos e opções.
+- Adicionada a opção `comando` ao `/help` para consultar a descrição, a categoria e o uso de um comando específico em resposta efêmera.
+
 ### Added — Interaction Logging
 
 - Adicionados logs `logger.info` para comandos slash recebidos, incluindo comando, subcomando, opções serializadas, guild, canal e usuário.
 - Adicionados logs `logger.info` para componentes de busca (`StringSelectMenu`/botão), incluindo tipo, `customId`, valores, guild, canal e usuário.
 - Enriquecidos logs `logger.error` de roteamento de comandos e seleção do `/search` com contexto de interação (`command`/`options`/`customId`/`values`/`guildId`/`userId`).
+
+### Fixed — Administrative Permissions
+
+- Ampliada a validação administrativa do `/settings` para aceitar o dono da guild e membros com `Administrator` ou `ManageGuild`, com fallback de permissões do membro.
+- Ajustado o tratamento de `ValidationError` no `/settings` e no roteador de interações para responder em português com `logger.warn`, sem registrar falha fatal.
 
 ### Changed — Play Feedback
 
