@@ -6,6 +6,8 @@ O formato segue as recomendações do [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
 ### Added
 
 - Criada a base inicial do projeto Node.js.
@@ -328,6 +330,63 @@ Implementação concreta
 
 - Ampliada a validação administrativa do `/settings` para aceitar o dono da guild e membros com `Administrator` ou `ManageGuild`, com fallback de permissões do membro.
 - Ajustado o tratamento de `ValidationError` no `/settings` e no roteador de interações para responder em português com `logger.warn`, sem registrar falha fatal.
+
+### Added — Player Domain Events and Guild Cleanup
+
+- Definidos os eventos de domínio do `Player` em `PLAYER_EVENTS` (`SONG_STARTED`, `SONG_FINISHED`, `QUEUE_EMPTY`, `PLAYER_DESTROYED`), com `src/audio/player.js` estendendo `EventEmitter`.
+- Emitido `SONG_STARTED` ao entrar em `PLAYING` com a `Song` atual, `SONG_FINISHED` ao concluir, pular ou interromper a faixa, `QUEUE_EMPTY` quando a fila esvazia sem próximas músicas e `PLAYER_DESTROYED` ao destruir a sessão.
+- Desacopladas as reações de `src/services/music-service.js` em listeners: registro no histórico via `history-service`, embed discreto `Tocando agora` no último canal de texto da sessão e limpeza do estado da guild em `PLAYER_DESTROYED`.
+- Armazenado o último canal de texto da sessão (`textChannelId`) no estado da guild (`src/models/guild.js`) e atualizado a cada interação que reaproveita o player.
+- Criado `src/events/guild/guild-delete.js` (`Events.GuildDelete`) chamando `musicService.destroySession(guildId)` para destruir o `Player`, desconectar da call e remover a guild da memória com `logger.info`.
+- Documentado o carregamento automático das subpastas de `src/events/` pelo `event-loader` e adicionado o arquivo de origem ao log de registro de eventos.
+
+### Fixed — Player Event Lifecycle and Process Cleanup
+
+- Adicionado `playedAt` ao histórico (`historyService.add`), usando o `startedAt` do `SONG_STARTED` como data de reprodução.
+- Silenciadas falhas de envio do embed `Tocando agora` (permissão, canal removido) com `logger.warn`, sem interromper a reprodução, e anúncio limitado a uma vez por sessão.
+- Evitada a emissão duplicada de `QUEUE_EMPTY` para o mesmo esvaziamento e garantido que `PLAYER_DESTROYED` seja emitido uma única vez.
+- Corrigido o vazamento do processo FFmpeg ao destruir o recurso: o processo filho agora é encerrado com `FFMPEG_TERMINATION_SIGNAL` (`SIGKILL`), já que um FFmpeg bloqueado em `pipe:0` ignora `SIGTERM`.
+- Movido o encerramento do processo `yt-dlp` para antes do registro do handler `close` do stream, garantindo que o fechamento do consumidor encerre o processo.
+
+### Added — Playlists from the Queue
+
+- Adicionado o subcomando `/playlist salvar` (`nome` obrigatório e `sobrescrever` opcional) que grava a música atual e as próximas da fila em uma playlist, com resposta em embed efêmero mostrando o total de faixas.
+- Implementado `saveFromQueue()` em `src/services/playlist-service.js`: sem `sobrescrever` as faixas são anexadas à playlist existente (respeitando `MAX_PLAYLIST_SONGS`), com `sobrescrever` o conteúdo é substituído, e uma playlist inexistente é criada.
+- Rejeitada a operação com `EMPTY_QUEUE` quando não há faixas na sessão, sem exigir que o usuário esteja no canal de voz.
+
+### Added — Metadata and Audio Cache
+
+- Criado o cache persistente de metadados e buscas em `data/cache/` (`src/storage/cache.js`) com TTL (`METADATA_CACHE_TTL_MS`), arquivo por chave nomeado por hash e escritas atômicas, reutilizando o resultado do `yt-dlp` antes de acioná-lo novamente.
+- Adicionado cache opcional de arquivos de áudio locais em `data/cache/audio/` com TTL e limpeza LRU pelo tamanho máximo (`AUDIO_CACHE_TTL_MS`, `AUDIO_CACHE_MAX_BYTES`), servindo a cópia nas reproduções seguintes.
+- Ignoradas fontes locais no cache de metadados (o arquivo muda no disco) e mantido o comportamento de falha segura: erros de cache são registrados no logger e nunca impedem a reprodução.
+
+### Added — Audio Filters
+
+- Definidos os presets FFmpeg em `src/audio/filters.js` (`off`, `bassboost`, `nightcore`, `vaporwave`, `8d`) e composta a cadeia `-af` com o filtro de volume em `src/utils/ffmpeg.js`.
+- Adicionado `setFilter()`/`getFilter()` ao `Player`: a faixa em reprodução é reiniciada para aplicar o novo preset e as próximas já tocam com ele.
+- Criado o comando `/filter` com as escolhas dos presets e resposta efêmera confirmando o filtro ativo.
+
+### Added — Queue Extras and Diagnostics
+
+- Adicionado `/move` (`origem` e `destino` base-1) com validação das duas posições contra as próximas músicas.
+- Adicionado `/previous`, que recoloca a última faixa do histórico da sessão na posição atual e a reproduz, mantendo a faixa interrompida no topo das próximas; sem histórico responde com `PREVIOUS_SONG_UNAVAILABLE`.
+- Adicionado `/stats` (categoria `developer`), com embed efêmero de uptime, memória RSS/heap, guilds conectadas, players ativos e versões detectadas de `node`, `yt-dlp` e `ffmpeg`.
+
+### Added — Tests, Container and Documentation
+
+- Configurado `pnpm test` (`node --test`) com suíte em `tests/` cobrindo `Queue` (loop `OFF`/`SONG`/`QUEUE`, shuffle, move, previous), estados e transições do `Player`, filtros de áudio, cache de metadados/áudio e persistência (`database`, `playlists`, `settings`) em diretórios temporários.
+- Criado `Dockerfile` (Node 22 slim + FFmpeg + Python 3 + yt-dlp, usuário não-root e volume `/app/data`) e `.dockerignore`.
+- Adicionada a variável `DATA_DIR` para apontar o diretório de dados, incluindo o `.env.example`.
+- Preenchido o `README.md` com arquitetura, variáveis de ambiente, comandos, execução local/Docker, dados persistidos e solução de problemas.
+
+### Fixed — Queue History and Playback Restarts
+
+- Corrigido `Queue.remove()` para comparar a faixa pela identidade: antes uma faixa com o mesmo `id` da atual podia ser removida por engano.
+- Corrigido `Queue.clear()` para substituir o histórico em vez de esvaziar a referência compartilhada.
+- Separado o histórico da sessão da seleção automática: o Player registra cada faixa iniciada com `Queue.remember()`, fazendo `/previous` voltar para a faixa anterior mesmo com loop de fila ou de música.
+- Corrigido o anúncio de `QUEUE_EMPTY` quando a faixa que esvaziava a fila era a última a iniciar.
+- Corrigido o cancelamento de um avanço em andamento quando o Player reiniciava a faixa (filtro ou `/previous`), evitando consumir uma segunda música.
+- Corrigido o encerramento do FFmpeg do cache de áudio: erros do `createReadStream` da origem agora são propagados para o destino, sem derrubar o processo quando o arquivo não existe.
 
 ### Changed — Play Feedback
 
