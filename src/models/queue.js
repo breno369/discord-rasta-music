@@ -1,9 +1,11 @@
 import { LOOP_MODES, MAX_QUEUE_SIZE } from '../constants/settings.js';
 
 export class Queue {
-  #current = null;
-  #upcoming = [];
+  // Faixas já iniciadas: a última entrada é sempre a música atual. Antes da
+  // primeira reprodução só existe `#pending`, a faixa selecionada por `next()`.
   #history = [];
+  #pending = null;
+  #upcoming = [];
   #loopMode = LOOP_MODES.OFF;
 
   add(song) {
@@ -31,8 +33,10 @@ export class Queue {
     return added;
   }
 
+  // A comparação é pela própria faixa: a mesma música pode estar na fila e no
+  // histórico, e remover a posição não pode atingir a faixa atual.
   remove(song) {
-    const index = this.#upcoming.findIndex((entry) => entry.id === song.id);
+    const index = this.#upcoming.indexOf(song);
 
     if (index < 0) {
       return false;
@@ -44,9 +48,9 @@ export class Queue {
   }
 
   clear() {
-    this.#current = null;
+    this.#history = [];
+    this.#pending = null;
     this.#upcoming.length = 0;
-    this.#history.length = 0;
   }
 
   clearUpcoming() {
@@ -57,28 +61,61 @@ export class Queue {
     return removed;
   }
 
+  // A próxima faixa sai da lista de próximas e passa a ser a atual; a anterior
+  // permanece no histórico, então avançar nunca duplica música nem descarta o
+  // passado.
   next() {
-    if (this.#current !== null) {
-      this.#history.push(this.#current);
-    }
+    const nextSong = this.#upcoming.shift() ?? null;
 
-    this.#current = this.#upcoming.shift() ?? null;
+    // A próxima vira pendente; quando ela começa a tocar, `remember` a promove a
+    // faixa atual (topo do histórico) e encerra a pendência.
+    // A faixa atual também deixou de ser pendência ao entrar no histórico.
+    this.#pending = nextSong;
 
-    return this.#current;
+    return nextSong;
   }
 
+  // O Player registra a faixa que começou a tocar; a repetição do loop não cria
+  // uma nova entrada, preservando o histórico do `/previous`.
+  remember(song) {
+    if (!song) {
+      return false;
+    }
+
+    // A faixa pendente vira a atual ao começar; a partir daí o histórico é a
+    // única fonte da faixa atual (a repetição do loop não cria nova entrada).
+    this.#pending = null;
+
+    if (this.#history.at(-1) === song) {
+      return false;
+    }
+
+    // Avançar depois de uma volta: a faixa que saiu do topo para as próximas não
+    // é uma repetição e precisa voltar ao histórico ao começar de novo.
+    this.#history.push(song);
+
+    return true;
+  }
+
+  // A faixa atual volta para o topo das próximas (sem entrar no histórico) e a
+  // anterior, retirada do histórico, passa a ser a atual.
   previous() {
-    const previous = this.#history.pop();
+    // A faixa atual sai do histórico, vira o topo das próximas e não é
+    // registrada antes da reprodução: voltar deve manter o topo como anterior.
+    const current = this.getCurrent();
+    const previous = this.#history.at(-2) ?? null;
 
     if (!previous) {
       return null;
     }
 
-    if (this.#current !== null) {
-      this.#upcoming.unshift(this.#current);
+    this.#history = this.#history.slice(0, -2);
+
+    if (current !== null) {
+      this.#upcoming.unshift(current);
     }
 
-    this.#current = previous;
+    this.#pending = previous;
 
     return previous;
   }
@@ -95,14 +132,22 @@ export class Queue {
     return this.getUpcoming();
   }
 
+  // Posições base-0 na lista de próximas; a faixa movida assume o índice de
+  // destino e as demais se deslocam.
   move(fromIndex, toIndex) {
     if (
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
       fromIndex < 0 ||
       toIndex < 0 ||
       fromIndex >= this.#upcoming.length ||
       toIndex >= this.#upcoming.length
     ) {
       return false;
+    }
+
+    if (fromIndex === toIndex) {
+      return true;
     }
 
     const [song] = this.#upcoming.splice(fromIndex, 1);
@@ -112,11 +157,11 @@ export class Queue {
   }
 
   size() {
-    return this.#upcoming.length + (this.#current === null ? 0 : 1);
+    return this.#upcoming.length + (this.#current() === null ? 0 : 1);
   }
 
   isEmpty() {
-    return this.#current === null && this.#upcoming.length === 0;
+    return this.#current() === null && this.#upcoming.length === 0;
   }
 
   isFull() {
@@ -124,7 +169,13 @@ export class Queue {
   }
 
   getCurrent() {
-    return this.#current;
+    return this.#current();
+  }
+
+  // A faixa atual é a pendente (selecionada por `next()`/`previous()`) ou o topo
+  // do histórico; voltar/avançar consome a pendência quando ela vira atual.
+  #current() {
+    return this.#pending ?? this.#history.at(-1) ?? null;
   }
 
   getUpcoming() {
@@ -133,6 +184,13 @@ export class Queue {
 
   getHistory() {
     return [...this.#history];
+  }
+
+  // Visão somente leitura de toda a fila: faixa atual seguida das próximas.
+  toArray() {
+    const current = this.#current();
+
+    return current === null ? [...this.#upcoming] : [current, ...this.#upcoming];
   }
 
   getLoopMode() {

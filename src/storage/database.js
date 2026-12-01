@@ -1,15 +1,20 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { STORAGE_READ_FAILED_ERROR, STORAGE_WRITE_FAILED_ERROR } from '../constants/errors.js';
 import { logger } from '../utils/logger.js';
 
-const DEFAULT_DATA_DIR = path.resolve(process.cwd(), 'data');
-let dataDirectory = DEFAULT_DATA_DIR;
+// O volume de dados pode ser trocado por `DATA_DIR` (usado no container).
+let DEFAULT_DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data'));
+let dataDirectory = null;
 const writeQueues = new Map();
 
 function getDataDirectory() {
-  return dataDirectory;
+  return dataDirectory ?? DEFAULT_DATA_DIR;
+}
+
+export function getDataDirectoryPath() {
+  return getDataDirectory();
 }
 
 function resolveCollectionDirectory(collection) {
@@ -46,7 +51,32 @@ function withWriteQueue(key, operation) {
 }
 
 export function setDataDirectory(directory) {
-  dataDirectory = directory ? path.resolve(directory) : DEFAULT_DATA_DIR;
+  dataDirectory = directory ? path.resolve(directory) : null;
+}
+
+// Permite apontar o diretório usado quando nenhum foi definido explicitamente
+// (ex.: `DATA_DIR` no container).
+export function setDefaultDataDirectory(directory) {
+  DEFAULT_DATA_DIR = path.resolve(directory);
+
+  if (!dataDirectory) {
+    dataDirectory = DEFAULT_DATA_DIR;
+  }
+}
+
+export async function listCollectionFiles(collection) {
+  try {
+    const entries = await readdir(resolveCollectionDirectory(collection), { withFileTypes: true });
+
+    return entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      return [];
+    }
+
+    logger.error({ err: error, collection }, STORAGE_READ_FAILED_ERROR);
+    throw error;
+  }
 }
 
 export async function readGuildFile(collection, guildId, fallbackValue) {

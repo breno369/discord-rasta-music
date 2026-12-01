@@ -13,7 +13,14 @@ class HistoryError extends Error {
   }
 }
 
-function normalizeSong(song) {
+function toIsoDate(value) {
+  const date = value ? new Date(value) : new Date();
+
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+}
+
+// `playedAt` vem do evento SONG_STARTED; sem ele, vale o `addedAt` da Song.
+function normalizeSong(song, { playedAt = null } = {}) {
   return {
     id: song.id,
     title: song.title ?? '',
@@ -24,7 +31,7 @@ function normalizeSong(song) {
     thumbnail: song.thumbnail ?? '',
     source: song.source ?? '',
     requestedBy: song.requestedBy ?? null,
-    addedAt: song.addedAt ? new Date(song.addedAt).toISOString() : new Date().toISOString(),
+    addedAt: toIsoDate(playedAt ?? song.addedAt),
   };
 }
 
@@ -46,13 +53,13 @@ async function save(guildId, history) {
   }
 }
 
-export async function add(guildId, song, limit = MAX_HISTORY_ITEMS) {
+export async function add(guildId, song, limit = MAX_HISTORY_ITEMS, { playedAt = null } = {}) {
   if (!guildId || !song) {
     return [];
   }
 
   const history = await load(guildId);
-  const entry = normalizeSong(song);
+  const entry = normalizeSong(song, { playedAt });
   const next = [
     entry,
     ...history.filter((item) => item?.url !== entry.url || item?.addedAt !== entry.addedAt),

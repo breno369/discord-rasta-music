@@ -1,51 +1,40 @@
+import { MessageFlags } from 'discord.js';
+
 import { Player } from '../audio/player.js';
 import {
-  ADMIN_PERMISSION_RESPONSE,
+  AUDIO_FILTER_OPTION_NAME,
   COMMAND_FAILURE_RESPONSE,
-  DOWNLOAD_FAILED_RESPONSE,
-  INVALID_IDLE_TIMEOUT_RESPONSE,
-  INVALID_LOOP_MODE_RESPONSE,
-  INVALID_PLAYLIST_NAME_RESPONSE,
-  INVALID_QUERY_RESPONSE,
   INVALID_QUEUE_POSITION_RESPONSE,
   INVALID_STATE_RESPONSE,
-  INVALID_VOLUME_RESPONSE,
-  INSUFFICIENT_UPCOMING_RESPONSE,
   LOOP_MODE_OPTION_NAME,
   NO_ACTIVE_PLAYER_RESPONSE,
-  NO_BOT_PERMISSIONS_RESPONSE,
   NO_CURRENT_SONG_RESPONSE,
-  NO_RESULTS_RESPONSE,
-  NO_VOICE_CHANNEL_RESPONSE,
-  PLAYBACK_FAILED_RESPONSE,
   PLAY_QUERY_OPTION_NAME,
   PLAY_SOURCE_OPTION_NAME,
-  PLAYLIST_ALREADY_EXISTS_RESPONSE,
-  PLAYLIST_FULL_RESPONSE,
-  PLAYLIST_NOT_FOUND_RESPONSE,
-  PLAYLIST_SONG_NOT_FOUND_RESPONSE,
   QUEUE_EMPTY_RESPONSE,
-  QUEUE_FULL_RESPONSE,
+  QUEUE_MOVE_FROM_OPTION_NAME,
+  QUEUE_MOVE_TO_OPTION_NAME,
   QUEUE_POSITION_OPTION_NAME,
   SEARCH_QUERY_OPTION_NAME,
   SEARCH_RESULT_OPTION_VALUE,
   SEARCH_SOURCE_OPTION_NAME,
-  SOURCE_FAILED_RESPONSE,
-  STORAGE_FAILED_RESPONSE,
-  UNSUPPORTED_SOURCE_RESPONSE,
-  VOICE_CHANNEL_MISMATCH_RESPONSE,
-  VOICE_FAILED_RESPONSE,
   VOLUME_LEVEL_OPTION_NAME,
 } from '../constants/commands.js';
 import {
+  AUDIO_FILTER_APPLIED_INFO,
+  GUILD_SESSION_DESTROYED_INFO,
   INVALID_IDLE_TIMEOUT_ERROR,
   INVALID_PLAYLIST_NAME_ERROR,
+  INVALID_QUEUE_POSITION_ERROR,
   NO_RESULTS_ERROR,
+  NOW_PLAYING_CHANNEL_UNAVAILABLE_WARNING,
+  NOW_PLAYING_SEND_FAILED_WARNING,
   PLAYBACK_ERROR,
+  PLAYER_EVENT_HANDLER_FAILED_ERROR,
   PLAYLIST_NOT_FOUND_ERROR,
+  PREVIOUS_SONG_UNAVAILABLE_ERROR,
   QUEUE_FULL_ERROR,
   SEARCH_SELECTION_FAILED_ERROR,
-  SERVICE_FAILED_ERROR,
   SOURCE_RESOLUTION_ERROR,
   STREAM_RESOLUTION_ERROR,
   UNSUPPORTED_SOURCE_ERROR,
@@ -59,6 +48,7 @@ import {
   MAX_IDLE_TIMEOUT_MS,
   MIN_IDLE_TIMEOUT_MS,
   MIN_SHUFFLE_TRACKS,
+  PLAYER_EVENTS,
   PLAYER_STATES,
   QUEUE_DISPLAY_LIMIT,
   RESULT_CODES,
@@ -68,7 +58,7 @@ import {
   SOURCES,
 } from '../constants/settings.js';
 import { resolve as resolveAudioInput } from '../download/downloader.js';
-import { destroyGuild, ensureGuild, getGuild } from '../models/guild.js';
+import { destroyGuild, ensureGuild, getGuild, getGuildChannelId } from '../models/guild.js';
 import { Song } from '../models/song.js';
 import {
   detectSource,
@@ -76,62 +66,36 @@ import {
   resolveSearchSource,
   searchRecords,
 } from '../sources/index.js';
+import * as settingsStorage from '../storage/settings.js';
 import { logger } from '../utils/logger.js';
 import { validateVoiceChannel, validateVoiceState } from '../validators/channel.js';
 import {
+  validateAudioFilter,
   validateLoopMode,
   validateQuery,
   validateQueuePosition,
   validateUpcomingCount,
   validateVolumeLevel,
-  ValidationError,
 } from '../validators/command.js';
 import { validateBotPermissions } from '../validators/permissions.js';
 import { validatePlayInput } from '../validators/url.js';
+import { getRuntimeStats } from './runtime-stats.js';
+import { SessionError } from './session-errors.js';
+import { guard } from './session-failure.js';
 import { connect } from '../voice/join.js';
 import { disconnect as disconnectVoice } from '../voice/leave.js';
 import { getVoiceChannelId } from '../voice/state.js';
+import { buildNowPlayingEmbed } from '../commands/music/response.js';
 import * as historyService from './history-service.js';
 import * as playlistService from './playlist-service.js';
 import * as queueService from './queue-service.js';
-import * as settingsStorage from '../storage/settings.js';
-
-const RESPONSE_MESSAGES = Object.freeze({
-  [ERROR_CODES.USER_NOT_IN_VOICE]: NO_VOICE_CHANNEL_RESPONSE,
-  [ERROR_CODES.VOICE_CHANNEL_MISMATCH]: VOICE_CHANNEL_MISMATCH_RESPONSE,
-  [ERROR_CODES.BOT_PERMISSIONS]: NO_BOT_PERMISSIONS_RESPONSE,
-  [ERROR_CODES.INVALID_QUERY]: INVALID_QUERY_RESPONSE,
-  [ERROR_CODES.UNSUPPORTED_SOURCE]: UNSUPPORTED_SOURCE_RESPONSE,
-  [ERROR_CODES.NO_ACTIVE_PLAYER]: NO_ACTIVE_PLAYER_RESPONSE,
-  [ERROR_CODES.NO_CURRENT_SONG]: NO_CURRENT_SONG_RESPONSE,
-  [ERROR_CODES.INVALID_PLAYER_STATE]: INVALID_STATE_RESPONSE,
-  [ERROR_CODES.INVALID_QUEUE_POSITION]: INVALID_QUEUE_POSITION_RESPONSE,
-  [ERROR_CODES.INSUFFICIENT_UPCOMING]: INSUFFICIENT_UPCOMING_RESPONSE,
-  [ERROR_CODES.INVALID_LOOP_MODE]: INVALID_LOOP_MODE_RESPONSE,
-  [ERROR_CODES.INVALID_VOLUME]: INVALID_VOLUME_RESPONSE,
-  [ERROR_CODES.QUEUE_EMPTY]: QUEUE_EMPTY_RESPONSE,
-  [ERROR_CODES.QUEUE_FULL]: QUEUE_FULL_RESPONSE,
-  [ERROR_CODES.NO_RESULTS]: NO_RESULTS_RESPONSE,
-  [ERROR_CODES.SOURCE_FAILED]: SOURCE_FAILED_RESPONSE,
-  [ERROR_CODES.DOWNLOAD_FAILED]: DOWNLOAD_FAILED_RESPONSE,
-  [ERROR_CODES.VOICE_FAILED]: VOICE_FAILED_RESPONSE,
-  [ERROR_CODES.PLAYBACK_FAILED]: PLAYBACK_FAILED_RESPONSE,
-  [ERROR_CODES.INVALID_PLAYLIST_NAME]: INVALID_PLAYLIST_NAME_RESPONSE,
-  [ERROR_CODES.PLAYLIST_NOT_FOUND]: PLAYLIST_NOT_FOUND_RESPONSE,
-  [ERROR_CODES.PLAYLIST_ALREADY_EXISTS]: PLAYLIST_ALREADY_EXISTS_RESPONSE,
-  [ERROR_CODES.PLAYLIST_FULL]: PLAYLIST_FULL_RESPONSE,
-  [ERROR_CODES.PLAYLIST_SONG_NOT_FOUND]: PLAYLIST_SONG_NOT_FOUND_RESPONSE,
-  [ERROR_CODES.INVALID_IDLE_TIMEOUT]: INVALID_IDLE_TIMEOUT_RESPONSE,
-  [ERROR_CODES.ADMIN_PERMISSION]: ADMIN_PERMISSION_RESPONSE,
-  [ERROR_CODES.STORAGE_FAILED]: STORAGE_FAILED_RESPONSE,
-});
 
 const playLocks = new Map();
 const pendingSelections = new Map();
 
 function withGuildLock(guildId, operation) {
-  const previous = playLocks.get(guildId) ?? Promise.resolve();
-  const result = previous.then(operation, operation);
+  const pending = playLocks.get(guildId) ?? Promise.resolve();
+  const result = pending.then(operation, operation);
   const settled = result.then(
     () => undefined,
     () => undefined,
@@ -144,51 +108,6 @@ function withGuildLock(guildId, operation) {
       playLocks.delete(guildId);
     }
   });
-}
-
-class SessionError extends Error {
-  constructor(code, message, cause) {
-    super(message, cause ? { cause } : undefined);
-    this.name = 'SessionError';
-    this.code = code;
-  }
-}
-
-function getFailureDetail(error, code) {
-  if (error instanceof ValidationError) {
-    return null;
-  }
-
-  const cause = error?.cause instanceof Error ? error.cause : null;
-  const detail = cause?.message || error?.message;
-  const isSpecific =
-    typeof detail === 'string' && detail.trim() !== '' && detail !== RESPONSE_MESSAGES[code];
-
-  return isSpecific ? detail : null;
-}
-
-function toFailure(error) {
-  const code = Object.hasOwn(RESPONSE_MESSAGES, error.code)
-    ? error.code
-    : ERROR_CODES.PLAYBACK_FAILED;
-  const detail = getFailureDetail(error, code);
-
-  logger.error({ err: error, code, cause: error?.cause?.message ?? null }, SERVICE_FAILED_ERROR);
-
-  return {
-    ok: false,
-    code,
-    message: RESPONSE_MESSAGES[code] ?? COMMAND_FAILURE_RESPONSE,
-    detail,
-  };
-}
-
-async function guard(operation) {
-  try {
-    return await operation();
-  } catch (error) {
-    return toFailure(error);
-  }
 }
 
 async function resolveSongs(input, requestedBy, source = SOURCE_AUTO) {
@@ -257,8 +176,104 @@ async function getGuildSettings(guildId) {
   }
 }
 
+function getSessionGuildId(interaction) {
+  return interaction.guildId ?? interaction.guild?.id ?? null;
+}
+
+function buildClientPayload(client) {
+  const payload = { allowedMentions: { parse: [] } };
+
+  // O botão de mensagens de falha (projetado para bots bot-verified) só é
+  // adicionado quando o client suporta optar por participar.
+  if (typeof client?.associateApplicationFaultsToChannel === 'function') {
+    payload.flags = MessageFlags.SuppressNotifications;
+    payload.associateApplicationFaultsToChannel = false;
+  }
+
+  return payload;
+}
+
+async function findTextChannel(textChannelId, client) {
+  const cachedChannel = client?.channels?.cache?.get?.(textChannelId);
+
+  if (cachedChannel?.isTextBased?.() === true) {
+    return cachedChannel;
+  }
+
+  const fetchedChannel = await client?.channels?.fetch?.(textChannelId);
+
+  if (!fetchedChannel?.isTextBased?.()) {
+    throw new Error(NOW_PLAYING_CHANNEL_UNAVAILABLE_WARNING);
+  }
+
+  return fetchedChannel;
+}
+
+// O aviso é um embed discreto enviado apenas na faixa que inicia a sessão.
+// Falhas de envio (permissão, canal removido) não interrompem a reprodução.
+async function announceNowPlaying({ guildId, song }, session) {
+  const textChannelId = getGuildChannelId(guildId);
+
+  if (!textChannelId || session.announced || !getGuild(guildId)?.getPlayer()) {
+    return;
+  }
+
+  try {
+    const channel = await findTextChannel(textChannelId, session.client);
+
+    await channel.send({
+      embeds: [buildNowPlayingEmbed(song)],
+      ...buildClientPayload(session.client),
+    });
+    session.announced = true;
+  } catch (error) {
+    logger.warn({ err: error, guildId, channelId: textChannelId }, NOW_PLAYING_SEND_FAILED_WARNING);
+  }
+}
+
+async function registerHistoryEntry({ guildId, song, startedAt }) {
+  try {
+    await historyService.add(guildId, song, MAX_HISTORY_ITEMS, { playedAt: startedAt });
+  } catch (error) {
+    logger.error({ err: error, guildId, songId: song?.id }, 'Failed to persist history entry.');
+  }
+}
+
+// Listeners rodam fora do fluxo do Player: uma falha é registrada no logger,
+// nunca propagada para a reprodução.
+function runPlayerEvent(guildId, event, operation) {
+  Promise.resolve()
+    .then(operation)
+    .catch((error) =>
+      logger.error({ err: error, event, guildId }, PLAYER_EVENT_HANDLER_FAILED_ERROR),
+    );
+}
+
+// Os efeitos colaterais da reprodução vivem apenas aqui, como listeners dos
+// eventos do Player; o Player não conhece histórico, guilds nem Discord.
+function bindPlayerEvents(player, guild, client) {
+  const session = { client, announced: false };
+
+  player.on(PLAYER_EVENTS.SONG_STARTED, (payload) => {
+    runPlayerEvent(guild.id, PLAYER_EVENTS.SONG_STARTED, () => registerHistoryEntry(payload));
+    runPlayerEvent(guild.id, PLAYER_EVENTS.SONG_STARTED, () =>
+      announceNowPlaying(payload, session),
+    );
+  });
+  player.on(PLAYER_EVENTS.PLAYER_DESTROYED, ({ guildId }) => {
+    runPlayerEvent(guildId, PLAYER_EVENTS.PLAYER_DESTROYED, () => destroyGuild(guildId));
+  });
+}
+
+// O último canal de texto da sessão é a origem dos avisos de reprodução.
+function saveGuildChannel(guildId, interaction) {
+  if (guildId && interaction.channelId) {
+    getGuild(guildId)?.setTextChannelId(interaction.channelId);
+  }
+}
+
 async function createSession(interaction, channel) {
-  const { guildId } = interaction;
+  const guildId = getSessionGuildId(interaction);
   const onExpire = () => disconnect(guildId);
   const settings = await getGuildSettings(guildId);
 
@@ -272,22 +287,16 @@ async function createSession(interaction, channel) {
     guildId,
     resolveStream,
     onExpire,
-    onSongStarted: handleSongStarted,
     volume: settings.defaultVolume,
     idleTimeoutMs: settings.idleTimeoutMs,
   });
   const guild = ensureGuild({ id: guildId, name: interaction.guild?.name ?? '' });
+
   guild.setPlayer(player);
+  saveGuildChannel(guildId, interaction);
+  bindPlayerEvents(player, guild, interaction.client ?? null);
 
   return player;
-}
-
-async function handleSongStarted(song, guildId) {
-  try {
-    await historyService.add(guildId, song, MAX_HISTORY_ITEMS);
-  } catch (error) {
-    logger.error({ err: error, guildId, songId: song?.id }, 'Failed to persist history entry.');
-  }
 }
 
 function getPlayer(interaction, { validateVoice = true } = {}) {
@@ -388,6 +397,7 @@ async function preparePlayer(interaction) {
 
   if (existing) {
     validateVoiceState(interaction, getVoiceChannelId(guildId));
+    saveGuildChannel(guildId, interaction);
   }
 
   player.cancelIdleTimer();
@@ -726,6 +736,62 @@ export function shuffle(interaction) {
   });
 }
 
+// `/move`: origem e destino são posições base-1 nas próximas da fila. As duas
+// são validadas contra o tamanho atual antes de mover.
+export function move(interaction) {
+  return guard(() => {
+    getPlayer(interaction);
+
+    const { guildId } = interaction;
+    const upcomingCount = queueService.getUpcomingCount(guildId);
+    const from = validateQueuePosition(
+      interaction.options.getInteger(QUEUE_MOVE_FROM_OPTION_NAME, true),
+      upcomingCount,
+    );
+    const to = validateQueuePosition(
+      interaction.options.getInteger(QUEUE_MOVE_TO_OPTION_NAME, true),
+      upcomingCount,
+    );
+    const song = queueService.moveUpcoming(guildId, from, to);
+
+    if (!song) {
+      throw new SessionError(ERROR_CODES.INVALID_QUEUE_POSITION, INVALID_QUEUE_POSITION_ERROR);
+    }
+
+    return { ok: true, code: RESULT_CODES.QUEUE_MOVED, song, from, to };
+  });
+}
+
+// `/previous`: recoloca a última faixa do histórico da sessão e a toca. A faixa
+// interrompida retorna para o topo das próximas pela própria Queue.
+export function previous(interaction) {
+  return guard(() => {
+    const player = getPlayer(interaction);
+
+    // O Player consome o histórico da própria Queue; a verificação prévia
+    // evita interromper a faixa atual quando não há anterior.
+    if (!queueService.getPreviousSong(interaction.guildId)) {
+      throw new SessionError(
+        ERROR_CODES.PREVIOUS_SONG_UNAVAILABLE,
+        PREVIOUS_SONG_UNAVAILABLE_ERROR,
+      );
+    }
+
+    player.cancelIdleTimer();
+
+    const song = player.replayPrevious();
+
+    if (!song) {
+      throw new SessionError(
+        ERROR_CODES.PREVIOUS_SONG_UNAVAILABLE,
+        PREVIOUS_SONG_UNAVAILABLE_ERROR,
+      );
+    }
+
+    return { ok: true, code: RESULT_CODES.QUEUE_PREVIOUS, song };
+  });
+}
+
 export function loop(interaction) {
   return guard(() => {
     const mode = validateLoopMode(interaction.options.getString(LOOP_MODE_OPTION_NAME, true));
@@ -734,6 +800,28 @@ export function loop(interaction) {
     player.setLoopMode(mode);
 
     return { ok: true, code: RESULT_CODES.LOOP_SET, mode };
+  });
+}
+
+export function filter(interaction) {
+  return guard(() => {
+    const preset = validateAudioFilter(
+      interaction.options.getString(AUDIO_FILTER_OPTION_NAME, true),
+    );
+    const player = getPlayer(interaction);
+    const applied = player.setFilter(preset);
+
+    logger.info({ guildId: interaction.guildId, filter: applied }, AUDIO_FILTER_APPLIED_INFO);
+
+    return { ok: true, code: RESULT_CODES.FILTER_APPLIED, filter: applied };
+  });
+}
+
+export async function stats() {
+  return guard(async () => {
+    const snapshot = await getRuntimeStats();
+
+    return { ok: true, code: RESULT_CODES.STATS, stats: snapshot };
   });
 }
 
@@ -792,10 +880,13 @@ export function leave(interaction) {
   );
 }
 
+// O destroy do Player anuncia PLAYER_DESTROYED, então o estado da guild é
+// removido pelo listener; aqui só garantimos a limpeza se nada existia.
 export function disconnect(guildId) {
   const player = getGuild(guildId)?.getPlayer();
 
   if (!player) {
+    destroyGuild(guildId);
     return false;
   }
 
@@ -814,6 +905,18 @@ export function disconnect(guildId) {
   destroyGuild(guildId);
 
   return true;
+}
+
+// Ciclo de vida da guild (guildDelete): destrói o Player, encerra os processos
+// filhos da faixa atual (yt-dlp/FFmpeg via destroy do recurso), desconecta da
+// call e remove o estado da guild da memória.
+export function destroySession(guildId) {
+  const destroyed = disconnect(guildId);
+
+  playLocks.delete(guildId);
+  logger.info({ guildId, destroyed }, GUILD_SESSION_DESTROYED_INFO);
+
+  return destroyed;
 }
 
 export function history(interaction) {
@@ -898,6 +1001,32 @@ export function playlistRemoveSong(interaction, name, position) {
       code: RESULT_CODES.PLAYLIST_SONG_REMOVED,
       playlist: result.playlist,
       song: result.song,
+    };
+  });
+}
+
+// `/playlist salvar`: a fila inteira da sessão ativa (faixa atual + próximas)
+// vira uma playlist; sem `sobrescrever` as faixas são anexadas à playlist
+// existente, com `sobrescrever` o conteúdo é substituído.
+export function playlistSave(interaction, name, overwrite = false) {
+  return guard(async () => {
+    getPlayer(interaction, { validateVoice: false });
+
+    const { guildId } = interaction;
+    const songs = queueService.getAllSongs(guildId);
+    const { playlist, added, overwritten } = await playlistService.saveFromQueue(
+      guildId,
+      assertPlaylistName(name),
+      songs,
+      { overwrite, createdBy: interaction.user.id },
+    );
+
+    return {
+      ok: true,
+      code: RESULT_CODES.PLAYLIST_SAVED,
+      playlist,
+      count: added,
+      overwritten,
     };
   });
 }

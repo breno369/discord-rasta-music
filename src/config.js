@@ -55,6 +55,7 @@ function readConfig() {
     ytDlpPath: process.env[ENV_KEYS.YT_DLP_PATH] ?? 'yt-dlp',
     ytDlpCookiesFile: process.env[ENV_KEYS.YT_DLP_COOKIES_FILE] ?? '',
     ffmpegPath: process.env[ENV_KEYS.FFMPEG_PATH] ?? '',
+    dataDirectory: process.env[ENV_KEYS.DATA_DIR] ?? '',
     localMusicEnabled: parseBoolean(process.env[ENV_KEYS.LOCAL_MUSIC_ENABLED], true),
     localMusicPath: process.env[ENV_KEYS.LOCAL_MUSIC_PATH] ?? DEFAULT_LOCAL_MUSIC_DIRECTORY,
     piper: {

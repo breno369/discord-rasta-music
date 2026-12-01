@@ -1,13 +1,22 @@
-import { PLAYLIST_EMPTY_ERROR, SOURCE_RESOLUTION_ERROR } from '../constants/errors.js';
+import {
+  METADATA_CACHE_HIT_DEBUG,
+  PLAYLIST_EMPTY_ERROR,
+  SOURCE_RESOLUTION_ERROR,
+} from '../constants/errors.js';
 import {
   MAX_PLAYLIST_ITEMS,
+  METADATA_CACHE_TTL_MS,
   SOURCES,
   YOUTUBE_WATCH_URL,
   YT_DLP_ARGS,
 } from '../constants/settings.js';
 import { Song } from '../models/song.js';
 import { logger } from '../utils/logger.js';
+import * as cacheStorage from '../storage/cache.js';
+import { createCacheKey } from './cache.js';
 import { runYtDlp } from './yt-dlp.js';
+
+const CACHE_NAMESPACE = 'metadata';
 
 function isHttpUrl(value) {
   try {
@@ -91,25 +100,62 @@ export function normalizePlaylistEntry(entry, { source, fallbackUrl, requestedBy
   });
 }
 
-export async function fetchMetadataEntry(input, { source, searchPrefix = '', requestedBy = null }) {
-  const output = await runYtDlp([...YT_DLP_ARGS.METADATA, `${searchPrefix}${input}`]);
+// Metadados de fontes remotas ficam em cache persistente por TTL; o `yt-dlp` só
+// é acionado quando não há entrada válida. Arquivos locais nunca são cacheados.
+function getCacheKey(operation, { source, input, limit = null }) {
+  return createCacheKey([CACHE_NAMESPACE, operation, source, limit, input]);
+}
+
+// Arquivos locais mudam no disco e nunca passam pelo cache de metadados.
+function isCacheable(source) {
+  return source !== SOURCES.LOCAL;
+}
+
+async function loadJson({ key, args, source, cache = true }) {
+  if (cache && isCacheable(source)) {
+    const cached = await cacheStorage.readExpiring(key);
+
+    if (cached) {
+      logger.debug({ source, key }, METADATA_CACHE_HIT_DEBUG);
+
+      return cached;
+    }
+  }
 
   try {
-    const data = JSON.parse(output);
-    const entry = getEntries(data)[0] ?? data;
+    const data = JSON.parse(await runYtDlp(args));
 
-    return {
-      data: entry,
-      song: normalizeMetadata(entry, {
-        source,
-        fallbackUrl: input,
-        requestedBy,
-      }),
-    };
+    if (cache && isCacheable(source)) {
+      await cacheStorage.writeExpiring(key, data, { ttl: METADATA_CACHE_TTL_MS });
+    }
+
+    return data;
   } catch (error) {
     logger.error({ err: error, source }, SOURCE_RESOLUTION_ERROR);
     throw new Error(SOURCE_RESOLUTION_ERROR, { cause: error });
   }
+}
+
+export async function fetchMetadataEntry(
+  input,
+  { source, searchPrefix = '', requestedBy = null, cache = true },
+) {
+  const data = await loadJson({
+    key: getCacheKey('entry', { source, input }),
+    args: [...YT_DLP_ARGS.METADATA, `${searchPrefix}${input}`],
+    source,
+    cache,
+  });
+  const entry = getEntries(data)[0] ?? data;
+
+  return {
+    data: entry,
+    song: normalizeMetadata(entry, {
+      source,
+      fallbackUrl: input,
+      requestedBy,
+    }),
+  };
 }
 
 export async function fetchMetadata(input, options) {
@@ -120,44 +166,40 @@ export async function fetchMetadata(input, options) {
 
 export async function fetchSearchResults(
   input,
-  { source, searchPrefix, limit, requestedBy = null },
+  { source, searchPrefix, limit, requestedBy = null, cache = true },
 ) {
-  const output = await runYtDlp([...YT_DLP_ARGS.SEARCH, `${searchPrefix}${limit}:${input}`]);
+  const data = await loadJson({
+    key: getCacheKey('search', { source, input, limit }),
+    args: [...YT_DLP_ARGS.SEARCH, `${searchPrefix}${limit}:${input}`],
+    source,
+    cache,
+  });
 
-  try {
-    const data = JSON.parse(output);
-
-    return getEntries(data)
-      .slice(0, limit)
-      .map((entry) => normalizePlaylistEntry(entry, { source, fallbackUrl: input, requestedBy }))
-      .filter(Boolean);
-  } catch (error) {
-    logger.error({ err: error, source }, SOURCE_RESOLUTION_ERROR);
-    throw new Error(SOURCE_RESOLUTION_ERROR, { cause: error });
-  }
+  return getEntries(data)
+    .slice(0, limit)
+    .map((entry) => normalizePlaylistEntry(entry, { source, fallbackUrl: input, requestedBy }))
+    .filter(Boolean);
 }
 
-export async function fetchPlaylist(input, { source, requestedBy = null }) {
-  const output = await runYtDlp([...YT_DLP_ARGS.PLAYLIST, input]);
+export async function fetchPlaylist(input, { source, requestedBy = null, cache = true }) {
+  const data = await loadJson({
+    key: getCacheKey('playlist', { source, input }),
+    args: [...YT_DLP_ARGS.PLAYLIST, input],
+    source,
+    cache,
+  });
+  const entries = getEntries(data).filter((entry) => entry !== data);
+  const songs = entries
+    .slice(0, MAX_PLAYLIST_ITEMS)
+    .map((entry) => normalizePlaylistEntry(entry, { source, fallbackUrl: input, requestedBy }))
+    .filter(Boolean);
 
-  try {
-    const data = JSON.parse(output);
-    const entries = getEntries(data).filter((entry) => entry !== data);
-    const songs = entries
-      .slice(0, MAX_PLAYLIST_ITEMS)
-      .map((entry) => normalizePlaylistEntry(entry, { source, fallbackUrl: input, requestedBy }))
-      .filter(Boolean);
-
-    if (songs.length === 0) {
-      throw new Error(PLAYLIST_EMPTY_ERROR);
-    }
-
-    return {
-      name: data.title ?? data.playlist_title ?? '',
-      songs,
-    };
-  } catch (error) {
-    logger.error({ err: error, source }, SOURCE_RESOLUTION_ERROR);
-    throw new Error(SOURCE_RESOLUTION_ERROR, { cause: error });
+  if (songs.length === 0) {
+    throw new Error(PLAYLIST_EMPTY_ERROR);
   }
+
+  return {
+    name: data.title ?? data.playlist_title ?? '',
+    songs,
+  };
 }

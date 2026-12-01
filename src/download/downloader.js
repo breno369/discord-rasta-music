@@ -1,10 +1,12 @@
 import {
+  AUDIO_CACHE_MAINTAIN_FAILED_WARNING,
   STREAM_CANDIDATE_FAILED_WARNING,
   STREAM_CANDIDATES_EXHAUSTED_ERROR,
 } from '../constants/errors.js';
 import { SOURCES } from '../constants/settings.js';
+import { getDataDirectoryPath } from '../storage/database.js';
 import { logger } from '../utils/logger.js';
-import { clearStreamCache } from './cache.js';
+import { isAudioCacheable, maintainAudioCache, resolveCachedAudio } from './audio-cache.js';
 import { createYtDlpAudioStream } from './yt-dlp.js';
 
 function getCandidateUrls(song) {
@@ -83,9 +85,27 @@ async function openWithFallback(song) {
   throw lastError ?? new Error(STREAM_CANDIDATES_EXHAUSTED_ERROR);
 }
 
+// Arquivos locais passam pelo cache de áudio em disco: a primeira reprodução
+// copia o arquivo e as seguintes leem a cópia, mantida por TTL e tamanho máximo.
+async function resolveLocal(song) {
+  if (!isAudioCacheable(song)) {
+    return song.url;
+  }
+
+  const dataDirectory = getDataDirectoryPath();
+
+  try {
+    await maintainAudioCache(dataDirectory);
+  } catch (error) {
+    logger.warn({ err: error, songId: song.id }, AUDIO_CACHE_MAINTAIN_FAILED_WARNING);
+  }
+
+  return resolveCachedAudio(song, song.url, dataDirectory);
+}
+
 export async function resolve(song) {
   if (song.source === SOURCES.LOCAL) {
-    return song.url;
+    return resolveLocal(song);
   }
 
   return openWithFallback(song);
@@ -95,6 +115,8 @@ export async function preload(song) {
   return resolve(song);
 }
 
+// As URLs resolvidas pelo yt-dlp são curtas e vinculadas ao acesso (reutilizá-las
+// falhava com 403); nada de stream fica guardado para ser limpo aqui.
 export function clearCache() {
-  clearStreamCache();
+  return true;
 }

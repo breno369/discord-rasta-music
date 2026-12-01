@@ -2,6 +2,7 @@ const guilds = new Map();
 
 export class Guild {
   #player = null;
+  #textChannelId = null;
 
   constructor({ id, name = '', settings = {} }) {
     this.id = id;
@@ -18,6 +19,25 @@ export class Guild {
 
   getPlayer() {
     return this.#player;
+  }
+
+  // Último canal de texto da sessão: usado para avisos de reprodução sem que
+  // outros módulos dependam da interação que iniciou o player.
+  setTextChannelId(channelId) {
+    const nextChannelId = channelId ?? null;
+
+    if (this.#textChannelId === nextChannelId) {
+      return false;
+    }
+
+    this.#textChannelId = nextChannelId;
+    this.updatedAt = new Date();
+
+    return true;
+  }
+
+  get textChannelId() {
+    return this.#textChannelId;
   }
 
   touch() {
@@ -42,4 +62,12 @@ export function getGuild(id) {
 
 export function destroyGuild(id) {
   return guilds.delete(id);
+}
+
+export function listGuildIds() {
+  return [...guilds.keys()];
+}
+
+export function getGuildChannelId(id) {
+  return guilds.get(id)?.textChannelId ?? null;
 }

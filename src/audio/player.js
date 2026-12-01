@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 
 import { AudioPlayerStatus, createAudioPlayer } from '@discordjs/voice';
@@ -11,18 +12,20 @@ import {
   VOICE_CONNECTION_ERROR,
 } from '../constants/errors.js';
 import {
+  DEFAULT_AUDIO_FILTER,
   DEFAULT_IDLE_TIMEOUT_MS,
   DEFAULT_VOLUME,
   LOOP_MODES,
   PLAYBACK_MAX_CONSECUTIVE_FAILURES,
   PLAYBACK_START_TIMEOUT_MS,
+  PLAYER_EVENTS,
   PLAYER_STATES,
 } from '../constants/settings.js';
 import { logger } from '../utils/logger.js';
 import { getConnection } from '../voice/state.js';
 import { subscribe, unsubscribe } from './connection.js';
 import { createAudioStreamResource } from './dispatcher.js';
-import { applyVolume } from './filters.js';
+import { applyVolume, normalizeAudioFilter } from './filters.js';
 import { createQueue } from './queue.js';
 import { clampVolume } from './volume.js';
 
@@ -32,15 +35,15 @@ function destroyAudioInput(audioInput) {
   }
 }
 
-export class Player {
+export class Player extends EventEmitter {
   #guildId;
   #resolveStream;
   #onExpire;
-  #onSongStarted;
   #audioPlayer;
   #queue;
   #state;
   #volume;
+  #filter;
   #idleTimeoutMs;
   #resource;
   #subscription;
@@ -51,23 +54,26 @@ export class Player {
   #playToken;
   #advancing;
   #advanceRequested;
+  #startedSong;
+  #queueEmptyEmitted;
+  #destroyedEmitted;
 
   constructor({
     guildId,
     resolveStream,
     onExpire,
-    onSongStarted = null,
     volume = DEFAULT_VOLUME,
     idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
   }) {
+    super();
     this.#guildId = guildId;
     this.#resolveStream = resolveStream;
     this.#onExpire = onExpire;
-    this.#onSongStarted = onSongStarted;
     this.#audioPlayer = createAudioPlayer();
     this.#queue = createQueue();
     this.#state = PLAYER_STATES.IDLE;
     this.#volume = clampVolume(volume);
+    this.#filter = DEFAULT_AUDIO_FILTER;
     this.#idleTimeoutMs = idleTimeoutMs;
     this.#resource = null;
     this.#subscription = null;
@@ -78,6 +84,9 @@ export class Player {
     this.#playToken = 0;
     this.#advancing = null;
     this.#advanceRequested = false;
+    this.#startedSong = null;
+    this.#queueEmptyEmitted = false;
+    this.#destroyedEmitted = false;
 
     this.#audioPlayer.on('stateChange', (_previous, current) => {
       if (current.status === AudioPlayerStatus.Idle) {
@@ -117,7 +126,9 @@ export class Player {
     let resource = null;
 
     try {
-      resource = createAudioStreamResource(audioInput, this.#volume);
+      // O filtro isola a cadeia `-af` por faixa; trocar o preset reinicia o
+      // FFmpeg da música atual para aplicar o novo processamento.
+      resource = createAudioStreamResource(audioInput, this.#volume, this.#filter);
 
       const subscription = subscribe(connection, this.#audioPlayer);
 
@@ -144,9 +155,7 @@ export class Player {
       }
 
       this.#setState(PLAYER_STATES.PLAYING);
-      void Promise.resolve(this.#onSongStarted?.(song, this.#guildId)).catch((error) => {
-        logger.error({ err: error, guildId: this.#guildId }, PLAYBACK_ERROR);
-      });
+      this.#emitStarted(song);
 
       return true;
     } catch (error) {
@@ -184,14 +193,14 @@ export class Player {
       PLAYER_STATES.IDLE,
     ]);
 
-    const wasActive = this.#audioPlayer.state.status !== AudioPlayerStatus.Idle;
-    const advanceInProgress = this.#advancing !== null;
-
     this.#generation += 1;
     this.#playToken += 1;
     this.#audioPlayer.stop(true);
     this.#setState(PLAYER_STATES.IDLE);
-    void this.#beginAdvance({ restart: !wasActive || advanceInProgress });
+    this.#emitFinished();
+    // Pular durante uma resolução em andamento agenda uma nova passada, que já
+    // deve escolher a próxima música.
+    void this.#beginAdvance();
   }
 
   stop() {
@@ -207,6 +216,7 @@ export class Player {
         this.#resetPlayback();
       } finally {
         this.#setState(PLAYER_STATES.STOPPED);
+        this.#emitFinished();
       }
     }
   }
@@ -221,6 +231,7 @@ export class Player {
         this.#resource = null;
       } finally {
         this.#setState(PLAYER_STATES.DESTROYED);
+        this.#emitDestroyed();
       }
     }
   }
@@ -238,6 +249,38 @@ export class Player {
     applyVolume(this.#resource, this.#volume);
 
     return this.#volume;
+  }
+
+  // O preset de áudio vale para a faixa atual e para as próximas; quando há uma
+  // faixa tocando, o recurso é recriado para aplicar o novo processamento.
+  setFilter(filter) {
+    this.#filter = normalizeAudioFilter(filter);
+
+    if (this.#hasCurrent()) {
+      void this.#restart({ replay: false });
+    }
+
+    return this.#filter;
+  }
+
+  getFilter() {
+    return this.#filter;
+  }
+
+  // Recoloca a faixa anterior no topo da fila e a reproduz, mantendo a faixa
+  // interrompida logo depois dela.
+  replayPrevious() {
+    const song = this.#queue.previous();
+
+    if (!song) {
+      return null;
+    }
+
+    if (this.#hasCurrent()) {
+      void this.#restart({ replay: true });
+    }
+
+    return song;
   }
 
   setLoopMode(mode) {
@@ -288,6 +331,61 @@ export class Player {
     logger.debug({ guildId: this.#guildId, previous, current: state }, 'Player state changed.');
   }
 
+  // Os eventos só informam o que aconteceu; nenhum listener é obrigatório.
+  #emitStarted(song) {
+    this.#startedSong = song;
+    this.#queueEmptyEmitted = false;
+    // Histórico da sessão alimentado pela reprodução real: o loop de fila e o
+    // loop de música repetem a faixa sem criar entradas falsas no `/previous`.
+    // No loop a própria faixa repete: `remember` ignora a entrada repetida.
+    this.#queue.remember(song);
+
+    this.emit(PLAYER_EVENTS.SONG_STARTED, { guildId: this.#guildId, song, startedAt: new Date() });
+  }
+
+  #emitFinished() {
+    const song = this.#startedSong;
+
+    if (!song) {
+      return;
+    }
+
+    this.#startedSong = null;
+    this.emit(PLAYER_EVENTS.SONG_FINISHED, {
+      guildId: this.#guildId,
+      song,
+      finishedAt: new Date(),
+    });
+  }
+
+  // Sem próximas, a faixa em reprodução é a última da fila. A emissão é única
+  // por ciclo: uma nova música só chega depois de o ciclo anterior terminar.
+  #emitQueueEmpty() {
+    if (this.#queueEmptyEmitted || this.#queue.getUpcoming().length > 0) {
+      return;
+    }
+
+    this.#queueEmptyEmitted = true;
+    this.emit(PLAYER_EVENTS.QUEUE_EMPTY, { guildId: this.#guildId, emptiedAt: new Date() });
+  }
+
+  #emitDestroyed() {
+    if (this.#destroyedEmitted) {
+      return;
+    }
+
+    this.#destroyedEmitted = true;
+    this.emit(PLAYER_EVENTS.PLAYER_DESTROYED, {
+      guildId: this.#guildId,
+      destroyedAt: new Date(),
+    });
+  }
+
+  #clearQueue() {
+    this.#queue.clear();
+    this.#emitFinished();
+  }
+
   #isActive() {
     return this.#state !== PLAYER_STATES.STOPPED && this.#state !== PLAYER_STATES.DESTROYED;
   }
@@ -322,6 +420,72 @@ export class Player {
     });
   }
 
+  #hasCurrent() {
+    return this.#queue.getCurrent() !== null && this.#isActive();
+  }
+
+  // Reinicia a faixa atual (filtro aplicado) ou a faixa anterior devolvida pela
+  // Queue. Na volta, a faixa interrompida não conta como encerrada: o avanço
+  // interno só a seleciona de novo, já que ela é a atual da fila.
+  #restart({ replay }) {
+    const current = this.#queue.getCurrent();
+    const replaySong = replay ? current : null;
+
+    this.#generation += 1;
+    this.#playToken += 1;
+    this.#ignoreIdle = this.#audioPlayer.state.status !== AudioPlayerStatus.Idle;
+    this.#advanceRequested = false;
+
+    if (replay) {
+      this.#startedSong = null;
+    }
+
+    // O recurso é liberado antes do stop para que o FFmpeg da faixa atual seja
+    // encerrado e o volume/filtro seguintes não apontem para um recurso parado.
+    this.#resetResource();
+
+    try {
+      this.#audioPlayer.stop(true);
+    } finally {
+      void this.#advance({ replaySong });
+    }
+
+    return this.#advancing;
+  }
+
+  // Avanço explícito: a faixa pedida (ou a atual da fila) é resolvida e tocada
+  // sem passar pela seleção automática, o que preserva o histórico e evita
+  // consumir uma segunda faixa por engano.
+  async #advance({ replaySong = null }) {
+    const song = replaySong ?? this.#queue.getCurrent();
+
+    this.#setState(PLAYER_STATES.IDLE);
+
+    if (!song || !this.#isActive()) {
+      return;
+    }
+
+    const generation = this.#generation;
+
+    try {
+      const { audioInput } = await this.#resolveStream(song);
+
+      if (generation !== this.#generation || !this.#isActive()) {
+        destroyAudioInput(audioInput);
+        return;
+      }
+
+      await this.play(song, audioInput);
+    } catch (error) {
+      if (generation !== this.#generation) {
+        return;
+      }
+
+      logger.error({ err: error, guildId: this.#guildId }, PLAYBACK_START_FAILED_ERROR);
+      void this.#beginAdvance();
+    }
+  }
+
   #handleIdle() {
     if (this.#ignoreIdle) {
       this.#ignoreIdle = false;
@@ -334,14 +498,15 @@ export class Player {
 
     this.#resource = null;
     this.#setState(PLAYER_STATES.IDLE);
+    this.#emitFinished();
     void this.#beginAdvance();
   }
 
-  #beginAdvance({ restart = false } = {}) {
+  // Uma faixa que termina enquanto uma resolução está em andamento pede uma nova
+  // verificação depois dela: é essa passada que anuncia a fila vazia.
+  #beginAdvance() {
     if (this.#advancing) {
-      if (restart) {
-        this.#advanceRequested = true;
-      }
+      this.#advanceRequested = true;
 
       return this.#advancing;
     }
@@ -370,7 +535,7 @@ export class Player {
 
     if (!getConnection(this.#guildId)) {
       logger.warn({ guildId: this.#guildId }, VOICE_CONNECTION_ERROR);
-      this.#queue.clear();
+      this.#clearQueue();
       this.#startIdleTimer();
       return;
     }
@@ -383,6 +548,7 @@ export class Player {
 
       if (!next) {
         this.#startIdleTimer();
+        this.#emitQueueEmpty();
         return;
       }
 
@@ -396,7 +562,15 @@ export class Player {
           return;
         }
 
-        await this.play(resolved.song, resolved.audioInput);
+        // A faixa selecionada já saiu da lista de próximas: se nada mais sobrou,
+        // ela é a última e a fila termina quando ela acaba.
+        const playing = await this.play(resolved.song, resolved.audioInput);
+
+        if (playing && this.#queue.isEmpty()) {
+          this.#startIdleTimer();
+          this.#emitQueueEmpty();
+        }
+
         return;
       } catch (error) {
         if (generation !== this.#generation) {
@@ -411,8 +585,9 @@ export class Player {
 
     if (this.#isActive()) {
       logger.warn({ guildId: this.#guildId }, PLAYBACK_START_FAILED_ERROR);
-      this.#queue.clear();
+      this.#clearQueue();
       this.#startIdleTimer();
+      this.#emitQueueEmpty();
     }
   }
 
@@ -469,8 +644,15 @@ export class Player {
   #resetPlayback() {
     this.#clearIdleTimer();
     this.#queue.clear();
-    this.#destroyResource(this.#resource);
+    this.#resetResource();
     this.#removeSubscription();
+  }
+
+  #resetResource() {
+    const resource = this.#resource;
+
+    this.#resource = null;
+    resource?.playStream?.destroy();
   }
 
   #destroyResource(resource) {

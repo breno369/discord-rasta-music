@@ -1,29 +1,13 @@
-import { STREAM_CACHE_TTL_MS } from '../constants/settings.js';
+import { createHash } from 'node:crypto';
 
-const streams = new Map();
-
-export function getStream(key) {
-  const entry = streams.get(key);
-
-  if (!entry) {
-    return null;
-  }
-
-  if (entry.expiresAt <= Date.now()) {
-    streams.delete(key);
-    return null;
-  }
-
-  return entry.url;
+// A chave é composta por partes normalizadas para que "#Foo " e "foo" não gerem
+// entradas diferentes de metadados.
+export function createCacheKey(parts) {
+  return parts
+    .map((part) => (part === null || part === undefined ? '' : String(part).trim().toLowerCase()))
+    .join('|');
 }
 
-export function setStream(key, url) {
-  streams.set(key, {
-    url,
-    expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
-  });
-}
-
-export function clearStreamCache() {
-  streams.clear();
+export function toFingerprint(value) {
+  return createHash('sha256').update(String(value)).digest('hex');
 }

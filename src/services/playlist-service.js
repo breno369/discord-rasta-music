@@ -7,6 +7,7 @@ import {
   PLAYLIST_NOT_FOUND_ERROR,
   PLAYLIST_OPERATION_FAILED_ERROR,
   PLAYLIST_SONG_NOT_FOUND_ERROR,
+  QUEUE_EMPTY_ERROR,
   STORAGE_READ_FAILED_ERROR,
 } from '../constants/errors.js';
 import {
@@ -199,6 +200,72 @@ export async function removeSong(guildId, name, position) {
   records[index] = { ...playlist, songs, updatedAt: new Date().toISOString() };
   await saveRecords(guildId, records);
   return { playlist: toPlaylist(records[index]), song: removedSong };
+}
+
+function assertSaveableSongs(songs) {
+  const records = (Array.isArray(songs) ? songs : []).filter((song) => song?.id || song?.url);
+
+  if (records.length === 0) {
+    throw new PlaylistError(ERROR_CODES.QUEUE_EMPTY, QUEUE_EMPTY_ERROR);
+  }
+
+  return records;
+}
+
+// Salva a fila inteira (música atual + próximas): sem `overwrite` as faixas são
+// anexadas ao final da playlist existente; com `overwrite` o conteúdo atual é
+// substituído e a playlist é criada quando ainda não existe.
+export async function saveFromQueue(
+  guildId,
+  name,
+  songs,
+  { overwrite = false, createdBy = null } = {},
+) {
+  const normalizedName = assertName(name);
+  const incoming = assertSaveableSongs(songs);
+  const records = await loadRecords(guildId);
+  const index = findIndex(records, normalizedName);
+  const now = new Date().toISOString();
+
+  if (index < 0) {
+    const playlist = {
+      id: randomUUID(),
+      guildId,
+      name: normalizedName,
+      songs: incoming.map(normalizeSong),
+      createdBy,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    records.push(playlist);
+    await saveRecords(guildId, records);
+
+    return { playlist: toPlaylist(playlist), added: incoming.length, overwritten: false };
+  }
+
+  const playlist = records[index];
+  const existing = overwrite ? [] : Array.isArray(playlist.songs) ? playlist.songs : [];
+  const available = MAX_PLAYLIST_SONGS - existing.length;
+
+  if (available <= 0) {
+    throw new PlaylistError(ERROR_CODES.PLAYLIST_FULL, PLAYLIST_FULL_ERROR);
+  }
+
+  const added = incoming.slice(0, available).map(normalizeSong);
+
+  records[index] = {
+    ...playlist,
+    songs: [...existing, ...added],
+    updatedAt: now,
+  };
+  await saveRecords(guildId, records);
+
+  return {
+    playlist: toPlaylist(records[index]),
+    added: added.length,
+    overwritten: overwrite,
+  };
 }
 
 export function toSongRecords(playlist) {

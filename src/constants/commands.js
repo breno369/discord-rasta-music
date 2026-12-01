@@ -1,4 +1,4 @@
-import { ERROR_CODES, LOOP_MODES, SOURCE_AUTO, SOURCES } from './settings.js';
+import { AUDIO_FILTERS, ERROR_CODES, LOOP_MODES, SOURCE_AUTO, SOURCES } from './settings.js';
 
 export const PING_COMMAND_NAME = 'ping';
 export const PING_COMMAND_DESCRIPTION = 'Verifica se o bot está respondendo.';
@@ -54,6 +54,49 @@ export const QUEUE_CLEAR_COMMAND_DESCRIPTION = 'Limpa as próximas músicas da f
 
 export const QUEUE_SHUFFLE_COMMAND_NAME = 'shuffle';
 export const QUEUE_SHUFFLE_COMMAND_DESCRIPTION = 'Embaralha as próximas músicas da fila.';
+
+export const QUEUE_MOVE_COMMAND_NAME = 'move';
+export const QUEUE_MOVE_COMMAND_DESCRIPTION =
+  'Move uma música para outra posição nas próximas da fila.';
+export const QUEUE_MOVE_FROM_OPTION_NAME = 'origem';
+export const QUEUE_MOVE_FROM_OPTION_DESCRIPTION =
+  'Posição atual da música nas próximas (começando em 1).';
+export const QUEUE_MOVE_TO_OPTION_NAME = 'destino';
+export const QUEUE_MOVE_TO_OPTION_DESCRIPTION = 'Nova posição da música nas próximas.';
+
+export const QUEUE_PREVIOUS_COMMAND_NAME = 'previous';
+export const QUEUE_PREVIOUS_COMMAND_DESCRIPTION =
+  'Volta para a música anterior da sessão e a coloca no topo da fila.';
+
+export const FILTER_COMMAND_NAME = 'filter';
+export const FILTER_COMMAND_DESCRIPTION = 'Aplica ou remove um filtro de áudio na reprodução.';
+export const AUDIO_FILTER_OPTION_NAME = 'preset';
+export const AUDIO_FILTER_OPTION_DESCRIPTION = 'Filtro aplicado à faixa atual e às próximas.';
+export const AUDIO_FILTER_CHOICES = Object.freeze([
+  { name: 'Desativado', value: AUDIO_FILTERS.OFF },
+  { name: 'Bass Boost', value: AUDIO_FILTERS.BASSBOOST },
+  { name: 'Nightcore', value: AUDIO_FILTERS.NIGHTCORE },
+  { name: 'Vaporwave', value: AUDIO_FILTERS.VAPORWAVE },
+  { name: '8D', value: AUDIO_FILTERS.EIGHT_D },
+]);
+export const AUDIO_FILTER_LABELS = Object.freeze({
+  [AUDIO_FILTERS.OFF]: 'Desativado',
+  [AUDIO_FILTERS.BASSBOOST]: 'Bass Boost',
+  [AUDIO_FILTERS.NIGHTCORE]: 'Nightcore',
+  [AUDIO_FILTERS.VAPORWAVE]: 'Vaporwave',
+  [AUDIO_FILTERS.EIGHT_D]: '8D',
+});
+
+export const STATS_COMMAND_NAME = 'stats';
+export const STATS_COMMAND_DESCRIPTION = 'Mostra o diagnóstico do bot.';
+export const STATS_EMBED_TITLE = 'Diagnóstico do bot';
+export const STATS_UPTIME_FIELD_NAME = 'Uptime';
+export const STATS_MEMORY_FIELD_NAME = 'Memória';
+export const STATS_GUILDS_FIELD_NAME = 'Guilds conectadas';
+export const STATS_PLAYERS_FIELD_NAME = 'Players ativos';
+export const STATS_VERSIONS_FIELD_NAME = 'Versões';
+export const STATS_MEMORY_VALUE_TEMPLATE = 'RSS: **{rss} MB**\nHeap: **{heap} MB**';
+export const STATS_VERSION_ITEM_TEMPLATE = '{name}: `{version}`';
 
 export const LOOP_COMMAND_NAME = 'loop';
 export const LOOP_COMMAND_DESCRIPTION = 'Define o modo de repetição.';
@@ -155,13 +198,23 @@ export const STOPPED_RESPONSE = 'Reprodução encerrada e fila limpa.';
 export const QUEUE_REMOVED_TEMPLATE = 'Removida da fila: **{title}**.';
 export const QUEUE_CLEARED_TEMPLATE = '{count} música(s) removida(s) das próximas da fila.';
 export const QUEUE_SHUFFLED_TEMPLATE = 'Próximas músicas embaralhadas ({count} faixas).';
+export const QUEUE_MOVED_TEMPLATE =
+  'Música **{title}** movida da posição {from} para a posição {to}.';
+export const QUEUE_PREVIOUS_TEMPLATE = 'Voltando para **{title}**, recolocada no topo da fila.';
+export const FILTER_APPLIED_TEMPLATE = 'Filtro de áudio definido como **{filter}**.';
+export const INVALID_AUDIO_FILTER_RESPONSE = 'O filtro de áudio informado é inválido.';
+export const PREVIOUS_SONG_UNAVAILABLE_RESPONSE =
+  'Não há uma música anterior na sessão para voltar.';
 export const LOOP_SET_TEMPLATE = 'Modo de repetição definido como **{mode}**.';
 export const VOLUME_SET_TEMPLATE = 'Volume definido para **{volume}%**.';
 export const JOINED_TEMPLATE = 'Conectado ao canal de voz **{channel}**.';
 export const LEFT_RESPONSE = 'Desconectado do canal de voz e sessão encerrada.';
 export const ALREADY_CONNECTED_RESPONSE = 'O bot já está conectado a este canal de voz.';
 
-export const QUEUE_EMPTY_RESPONSE = 'A fila está vazia.';
+export const NOW_PLAYING_EMBED_TITLE = 'Tocando agora';
+export const NOW_PLAYING_FOOTER_TEMPLATE = 'Pedida por {user}.';
+
+export const QUEUE_EMPTY_RESPONSE = 'Não há músicas na fila para salvar.';
 export const QUEUE_EMBED_TITLE = 'Fila de reprodução';
 export const QUEUE_CURRENT_TEMPLATE = '**Tocando:** {title}\n\n';
 export const QUEUE_UPCOMING_HEADER = '**Próximas:**\n';
@@ -193,6 +246,12 @@ export const PLAYLIST_VIEW_SUBCOMMAND = 'ver';
 export const PLAYLIST_VIEW_SUBCOMMAND_DESCRIPTION = 'Mostra as músicas de uma playlist.';
 export const PLAYLIST_PLAY_SUBCOMMAND = 'tocar';
 export const PLAYLIST_PLAY_SUBCOMMAND_DESCRIPTION = 'Carrega uma playlist na fila.';
+export const PLAYLIST_SAVE_SUBCOMMAND = 'salvar';
+export const PLAYLIST_SAVE_SUBCOMMAND_DESCRIPTION =
+  'Salva a música atual e as próximas da fila em uma playlist.';
+export const PLAYLIST_OVERWRITE_OPTION_NAME = 'sobrescrever';
+export const PLAYLIST_OVERWRITE_OPTION_DESCRIPTION =
+  'Substitui o conteúdo da playlist em vez de anexar as músicas.';
 export const PLAYLIST_NAME_OPTION_NAME = 'nome';
 export const PLAYLIST_NAME_OPTION_DESCRIPTION = 'Nome da playlist.';
 export const PLAYLIST_NEW_NAME_OPTION_NAME = 'novo_nome';
@@ -239,6 +298,10 @@ export const PLAYLIST_DETAILS_EMBED_TITLE = 'Playlist: {name}';
 export const PLAYLIST_LOADED_TEMPLATE =
   'Playlist **{name}** carregada: {count} faixa(s) enfileirada(s).';
 export const PLAYLIST_SONGS_EMPTY_RESPONSE = 'Essa playlist está vazia.';
+export const PLAYLIST_SAVED_EMBED_TITLE = 'Fila salva';
+export const PLAYLIST_SAVED_TEMPLATE = 'Playlist **{name}** agora tem {count} faixa(s).';
+export const PLAYLIST_SAVED_ADDED_FIELD_NAME = 'Faixas adicionadas';
+export const PLAYLIST_SAVED_OVERWRITTEN_FIELD_NAME = 'Playlist substituída';
 
 export const SETTINGS_EMBED_TITLE = 'Configurações do servidor';
 export const SETTINGS_VIEW_TEMPLATE =
@@ -265,13 +328,28 @@ export const HELP_OPTION_ITEM_TEMPLATE = '{name} — {description}';
 export const HELP_FALLBACK_DESCRIPTION = 'Sem descrição disponível.';
 export const HELP_UNKNOWN_COMMAND_TEMPLATE = 'Comando `{command}` não encontrado.';
 
+export const STATS_EMBED_FOOTER = 'Diagnóstico gerado a pedido.';
+export const STATS_UPTIME_TEMPLATE = '{days}d {hours}h {minutes}m {seconds}s';
+export const STATS_VERSION_ENGINES = Object.freeze({
+  ytDlp: 'yt-dlp',
+  ffmpeg: 'FFmpeg',
+  node: 'Node',
+});
+
 export const HELP_CATEGORY_LABELS = Object.freeze({
   music: 'Música',
   queue: 'Fila',
+  developer: 'Desenvolvedor',
   admin: 'Administração',
   utility: 'Utilidades',
 });
-export const HELP_CATEGORY_ORDER = Object.freeze(['music', 'queue', 'admin', 'utility']);
+export const HELP_CATEGORY_ORDER = Object.freeze([
+  'music',
+  'queue',
+  'developer',
+  'admin',
+  'utility',
+]);
 export const HELP_COMMAND_CATEGORIES = Object.freeze({
   [PLAY_COMMAND_NAME]: 'music',
   [SEARCH_COMMAND_NAME]: 'music',
@@ -281,15 +359,19 @@ export const HELP_COMMAND_CATEGORIES = Object.freeze({
   [STOP_COMMAND_NAME]: 'music',
   [LOOP_COMMAND_NAME]: 'music',
   [VOLUME_COMMAND_NAME]: 'music',
+  [FILTER_COMMAND_NAME]: 'music',
   [JOIN_COMMAND_NAME]: 'music',
   [LEAVE_COMMAND_NAME]: 'music',
   [QUEUE_COMMAND_NAME]: 'queue',
   [QUEUE_REMOVE_COMMAND_NAME]: 'queue',
   [QUEUE_CLEAR_COMMAND_NAME]: 'queue',
   [QUEUE_SHUFFLE_COMMAND_NAME]: 'queue',
+  [QUEUE_MOVE_COMMAND_NAME]: 'queue',
+  [QUEUE_PREVIOUS_COMMAND_NAME]: 'queue',
   [HISTORY_COMMAND_NAME]: 'queue',
   [PLAYLIST_COMMAND_NAME]: 'queue',
   [SETTINGS_COMMAND_NAME]: 'admin',
+  [STATS_COMMAND_NAME]: 'developer',
   [PING_COMMAND_NAME]: 'utility',
   [HELP_COMMAND_NAME]: 'utility',
 });
@@ -305,6 +387,8 @@ export const VALIDATION_RESPONSES = Object.freeze({
   [ERROR_CODES.INSUFFICIENT_UPCOMING]: INSUFFICIENT_UPCOMING_RESPONSE,
   [ERROR_CODES.INVALID_LOOP_MODE]: INVALID_LOOP_MODE_RESPONSE,
   [ERROR_CODES.INVALID_VOLUME]: INVALID_VOLUME_RESPONSE,
+  [ERROR_CODES.INVALID_AUDIO_FILTER]: INVALID_AUDIO_FILTER_RESPONSE,
+  [ERROR_CODES.PREVIOUS_SONG_UNAVAILABLE]: PREVIOUS_SONG_UNAVAILABLE_RESPONSE,
   [ERROR_CODES.INVALID_PLAYLIST_NAME]: INVALID_PLAYLIST_NAME_RESPONSE,
   [ERROR_CODES.INVALID_IDLE_TIMEOUT]: INVALID_IDLE_TIMEOUT_RESPONSE,
   [ERROR_CODES.ADMIN_PERMISSION]: ADMIN_PERMISSION_RESPONSE,

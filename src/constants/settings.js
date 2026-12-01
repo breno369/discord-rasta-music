@@ -48,8 +48,30 @@ export const YT_DLP_SUCCESS_EXIT_CODE = 0;
 export const YT_DLP_BASE_ARGS = Object.freeze(['--no-warnings']);
 export const YT_DLP_COOKIES_ARG = '--cookies';
 export const PROCESS_TERMINATION_SIGNAL = 'SIGTERM';
+// Um FFmpeg bloqueado lendo `pipe:0` ignora SIGTERM; para liberar a sessão o
+// processo filho precisa ser encerrado com SIGKILL.
+export const FFMPEG_TERMINATION_SIGNAL = 'SIGKILL';
 export const SECONDS_PER_MINUTE = 60;
 export const STREAM_CACHE_TTL_MS = 60000;
+export const MILLISECONDS_PER_MINUTE = SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
+
+// Cache persistente de metadados/buscas e cache de áudio baixado em disco.
+export const CACHE_COLLECTION = 'cache';
+export const METADATA_CACHE_TTL_MS = 60 * MILLISECONDS_PER_MINUTE;
+export const METADATA_CACHE_MAX_ENTRIES = 500;
+export const AUDIO_CACHE_ENABLED = true;
+export const AUDIO_CACHE_MAX_BYTES = 1024 * 1024 * 1024;
+export const AUDIO_CACHE_TTL_MS = 24 * 60 * MILLISECONDS_PER_MINUTE;
+export const AUDIO_CACHE_DIRECTORY = 'audio';
+export const BYTES_PER_MEGABYTE = 1024 * 1024;
+export const CACHE_AUDIO_FILE_EXTENSION = '.audio';
+export const JSON_FILE_EXTENSION = '.json';
+export const EMPTY_FILE_SIZE = 0;
+
+export const UNKNOWN_VERSION_LABEL = 'desconhecido';
+export const VERSION_TIMEOUT_MS = 5000;
+export const VERSION_OUTPUT_MAX_BYTES = 4096;
+export const VERSION_QUERY_TIMEOUT_SIGNAL = 'SIGKILL';
 
 export const FFMPEG_BINARY = 'ffmpeg';
 export const FFMPEG_BASE_ARGS = Object.freeze(['-hide_banner', '-loglevel', 'error']);
@@ -74,7 +96,24 @@ export const FFMPEG_OUTPUT_ARGS = Object.freeze(['-vn', '-ac', '2', '-f', 'opus'
 export const EPIPE_ERROR_CODE = 'EPIPE';
 export const FFMPEG_VOLUME_FILTER_ARGUMENT = '-af';
 export const FFMPEG_VOLUME_FILTER_NAME = 'volume';
+export const FFMPEG_FILTER_CHAIN_SEPARATOR = ',';
 export const NEUTRAL_VOLUME_SCALAR = 1;
+export const AUDIO_FILTERS = Object.freeze({
+  OFF: 'off',
+  BASSBOOST: 'bassboost',
+  NIGHTCORE: 'nightcore',
+  VAPORWAVE: 'vaporwave',
+  EIGHT_D: '8d',
+});
+export const DEFAULT_AUDIO_FILTER = AUDIO_FILTERS.OFF;
+// Presets FFmpeg aplicados na cadeia `-af` antes do filtro de volume.
+export const AUDIO_FILTER_PRESETS = Object.freeze({
+  [AUDIO_FILTERS.OFF]: '',
+  [AUDIO_FILTERS.BASSBOOST]: 'bass=g=15,dynaudnorm=f=200',
+  [AUDIO_FILTERS.NIGHTCORE]: 'atempo=1.2,asetrate=48000*1.25',
+  [AUDIO_FILTERS.VAPORWAVE]: 'atempo=0.8,asetrate=48000*0.8',
+  [AUDIO_FILTERS.EIGHT_D]: 'apulsator=hz=0.09',
+});
 export const FFMPEG_SUCCESS_EXIT_CODE = 0;
 export const FFMPEG_STDERR_MAX_LENGTH = 2048;
 
@@ -97,6 +136,7 @@ export const ENV_KEYS = Object.freeze({
   FFMPEG_PATH: 'FFMPEG_PATH',
   LOCAL_MUSIC_ENABLED: 'LOCAL_MUSIC_ENABLED',
   LOCAL_MUSIC_PATH: 'LOCAL_MUSIC_PATH',
+  DATA_DIR: 'DATA_DIR',
 });
 
 export const PLAYER_STATES = Object.freeze({
@@ -109,9 +149,13 @@ export const PLAYER_STATES = Object.freeze({
   DESTROYED: 'DESTROYED',
 });
 
+// Eventos de domínio relatam o que aconteceu; o valor é o próprio nome do
+// evento para que os consumidores não dependam de identificadores internos.
 export const PLAYER_EVENTS = Object.freeze({
-  IDLE: 'playerIdle',
-  STATE_CHANGED: 'playerStateChanged',
+  SONG_STARTED: 'SONG_STARTED',
+  SONG_FINISHED: 'SONG_FINISHED',
+  QUEUE_EMPTY: 'QUEUE_EMPTY',
+  PLAYER_DESTROYED: 'PLAYER_DESTROYED',
 });
 
 export const LOOP_MODES = Object.freeze({
@@ -132,6 +176,10 @@ export const RESULT_CODES = Object.freeze({
   QUEUE_REMOVED: 'QUEUE_REMOVED',
   QUEUE_CLEARED: 'QUEUE_CLEARED',
   QUEUE_SHUFFLED: 'QUEUE_SHUFFLED',
+  QUEUE_MOVED: 'QUEUE_MOVED',
+  QUEUE_PREVIOUS: 'QUEUE_PREVIOUS',
+  FILTER_APPLIED: 'FILTER_APPLIED',
+  STATS: 'STATS',
   LOOP_SET: 'LOOP_SET',
   VOLUME_SET: 'VOLUME_SET',
   JOINED: 'JOINED',
@@ -147,6 +195,7 @@ export const RESULT_CODES = Object.freeze({
   PLAYLIST_LIST: 'PLAYLIST_LIST',
   PLAYLIST_DETAILS: 'PLAYLIST_DETAILS',
   PLAYLIST_LOADED: 'PLAYLIST_LOADED',
+  PLAYLIST_SAVED: 'PLAYLIST_SAVED',
   SETTINGS_UPDATED: 'SETTINGS_UPDATED',
   SETTINGS_VIEW: 'SETTINGS_VIEW',
 });
@@ -164,6 +213,8 @@ export const ERROR_CODES = Object.freeze({
   INSUFFICIENT_UPCOMING: 'INSUFFICIENT_UPCOMING',
   INVALID_LOOP_MODE: 'INVALID_LOOP_MODE',
   INVALID_VOLUME: 'INVALID_VOLUME',
+  INVALID_AUDIO_FILTER: 'INVALID_AUDIO_FILTER',
+  PREVIOUS_SONG_UNAVAILABLE: 'PREVIOUS_SONG_UNAVAILABLE',
   QUEUE_EMPTY: 'QUEUE_EMPTY',
   QUEUE_FULL: 'QUEUE_FULL',
   NO_RESULTS: 'NO_RESULTS',

@@ -1,4 +1,5 @@
 import {
+  INVALID_AUDIO_FILTER_ERROR,
   INVALID_LOOP_MODE_ERROR,
   INVALID_QUERY_ERROR,
   INVALID_QUEUE_POSITION_ERROR,
@@ -6,6 +7,7 @@ import {
   INSUFFICIENT_UPCOMING_ERROR,
 } from '../constants/errors.js';
 import {
+  AUDIO_FILTER_PRESETS,
   ERROR_CODES,
   LOOP_MODES,
   MAX_VOLUME,
@@ -60,4 +62,12 @@ export function validateVolumeLevel(level) {
   }
 
   return level;
+}
+
+export function validateAudioFilter(filter) {
+  if (!Object.hasOwn(AUDIO_FILTER_PRESETS, filter)) {
+    throw new ValidationError(ERROR_CODES.INVALID_AUDIO_FILTER, INVALID_AUDIO_FILTER_ERROR);
+  }
+
+  return filter;
 }

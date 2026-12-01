@@ -200,6 +200,14 @@ export function createYtDlpAudioStream(videoUrl) {
     fail(YT_DLP_EXECUTION_ERROR, {}, error);
   });
 
+  // Encerrar o consumidor (Player destruído, faixa pulada) encerra o processo
+  // yt-dlp mesmo que o destino final já tenha sido desconectado.
+  output.on('close', () => {
+    outputClosed = true;
+    clearStartTimer();
+    terminate();
+  });
+
   child.on('close', (code, signal) => {
     clearStartTimer();
 
@@ -224,12 +232,6 @@ export function createYtDlpAudioStream(videoUrl) {
 
     const cause = new Error(`${YT_DLP_EXECUTION_ERROR} Exit code: ${code}. Signal: ${signal}.`);
     fail(cause.message, { code, signal, stderr: stderr.get() }, cause);
-  });
-
-  output.on('close', () => {
-    outputClosed = true;
-    clearStartTimer();
-    terminate();
   });
 
   return output;

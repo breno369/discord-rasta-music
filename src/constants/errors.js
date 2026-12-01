@@ -48,6 +48,7 @@ export const INSUFFICIENT_UPCOMING_ERROR =
   'There are not enough upcoming songs for this operation.';
 export const INVALID_LOOP_MODE_ERROR = 'The loop mode is not supported.';
 export const INVALID_VOLUME_ERROR = 'The volume level is outside the allowed range.';
+export const INVALID_AUDIO_FILTER_ERROR = 'The audio filter preset is not supported.';
 export const QUEUE_EMPTY_ERROR = 'The queue has no songs.';
 export const QUEUE_FULL_ERROR = 'The queue has reached its maximum size.';
 export const LOCAL_FILE_ERROR = 'The local audio file is not accessible.';
@@ -84,3 +85,23 @@ export const PLAYLIST_FULL_ERROR = 'The playlist has reached its maximum size.';
 export const PLAYLIST_SONG_NOT_FOUND_ERROR = 'The playlist song was not found.';
 export const INVALID_IDLE_TIMEOUT_ERROR = 'The idle timeout is outside the allowed range.';
 export const ADMIN_PERMISSION_ERROR = 'The user does not have administrator permissions.';
+export const NOW_PLAYING_CHANNEL_UNAVAILABLE_WARNING =
+  'No text channel is available to announce the current song.';
+export const NOW_PLAYING_SEND_FAILED_WARNING =
+  'Failed to announce the current song in the session text channel.';
+export const PLAYER_EVENT_HANDLER_FAILED_ERROR = 'Failed to handle a player domain event.';
+export const GUILD_SESSION_DESTROYED_INFO = 'Guild removed; music session destroyed.';
+export const METADATA_CACHE_HIT_DEBUG = 'Serving metadata from the persistent cache.';
+export const AUDIO_CACHE_MAINTAIN_FAILED_WARNING = 'Failed to maintain the audio cache.';
+
+export const PREVIOUS_SONG_UNAVAILABLE_ERROR = 'There is no previous song in the session.';
+export const AUDIO_FILTER_APPLIED_INFO = 'Audio filter applied to the guild.';
+
+export const CACHE_READ_FAILED_WARNING = 'Failed to read the metadata cache entry.';
+export const CACHE_WRITE_FAILED_WARNING = 'Failed to persist the metadata cache entry.';
+export const CACHE_AUDIO_READ_FAILED_WARNING =
+  'Failed to use the disk audio cache; playing the original file.';
+export const CACHE_AUDIO_EVICTED_DEBUG = 'Audio cache entry evicted.';
+export const VERSION_DETECTION_FAILED_WARNING = 'Failed to detect an external binary version.';
+export const VERSION_DETECTION_INFO = 'External binary versions detected.';
+export const STATS_COLLECTED_INFO = 'Diagnostics collected.';

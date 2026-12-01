@@ -68,6 +68,32 @@ export function moveSong(guildId, fromIndex, toIndex) {
   return queue ? queue.move(fromIndex, toIndex) : false;
 }
 
+export function getUpcomingSongAt(guildId, position) {
+  const queue = findQueue(guildId);
+
+  return queue?.getUpcoming()[position - 1] ?? null;
+}
+
+// Base-1 (opções do Discord) convertida para os índices internos da Queue.
+export function moveUpcoming(guildId, fromPosition, toPosition) {
+  const fromIndex = fromPosition - 1;
+  const toIndex = toPosition - 1;
+  const song = getUpcomingSongAt(guildId, fromPosition);
+  const moved = moveSong(guildId, fromIndex, toIndex);
+
+  return moved ? song : null;
+}
+
+export function getAllSongs(guildId) {
+  return findQueue(guildId)?.toArray() ?? [];
+}
+
+export function getPreviousSong(guildId) {
+  const queue = findQueue(guildId);
+
+  return queue?.getHistory().at(-1) ?? null;
+}
+
 export function shuffleQueue(guildId) {
   const queue = findQueue(guildId);
 
