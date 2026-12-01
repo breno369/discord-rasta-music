@@ -29,6 +29,7 @@ import {
   PAUSED_RESPONSE,
   PLAY_EMBED_TITLE,
   PLAY_PLAYLIST_ADDED_TEMPLATE,
+  PLAYBACK_FAILED_RESPONSE,
   PLAYLIST_FALLBACK_NAME,
   QUEUE_CLEARED_TEMPLATE,
   QUEUE_CURRENT_TEMPLATE,
@@ -476,15 +477,40 @@ function buildNoticePayload(errorState) {
   return { content: normalizeContent(errorState?.content) };
 }
 
+function getFailureContent(result, errorState) {
+  if (!result?.ok) {
+    return normalizeContent(result?.message ?? errorState?.content ?? PLAYBACK_FAILED_RESPONSE);
+  }
+
+  return normalizeContent(errorState?.content ?? PLAYBACK_FAILED_RESPONSE);
+}
+
+function buildFailureUpdatePayload(result, errorState) {
+  return {
+    content: getFailureContent(result, errorState),
+    embeds: [],
+    components: [],
+  };
+}
+
 // Componentes não aceitam flags: a falha vai como follow-up efêmero e a
 // mensagem da confirmação é desativada para não permitir novo clique.
 async function updateInteraction(interaction, payload) {
+  const safePayload = { ...payload };
+
+  if (
+    (!safePayload.content || String(safePayload.content).trim() === '') &&
+    (!safePayload.embeds || safePayload.embeds.length === 0)
+  ) {
+    safePayload.content = PLAYBACK_FAILED_RESPONSE;
+  }
+
   if (interaction.deferred || interaction.replied) {
-    await interaction.editReply(payload);
+    await interaction.editReply(safePayload);
     return;
   }
 
-  await interaction.update(payload);
+  await interaction.update(safePayload);
 }
 
 export async function dispatchConfirmation(interaction, result, errorState) {
@@ -494,7 +520,7 @@ export async function dispatchConfirmation(interaction, result, errorState) {
     return;
   }
 
-  await updateInteraction(interaction, { components: [], embeds: [], content: '' });
+  await updateInteraction(interaction, buildFailureUpdatePayload(result, errorState));
   await interaction.followUp({ ...buildNoticePayload(errorState), flags: MessageFlags.Ephemeral });
 }
 
@@ -505,7 +531,7 @@ export async function dispatchSyncResult(interaction, result, errorState) {
     return;
   }
 
-  await updateInteraction(interaction, { components: [], embeds: [], content: '' });
+  await updateInteraction(interaction, buildFailureUpdatePayload(result, errorState));
   await interaction
     .followUp({ ...buildNoticePayload(errorState), flags: MessageFlags.Ephemeral })
     .catch(() => undefined);
