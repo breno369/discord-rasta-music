@@ -277,6 +277,32 @@ Implementação concreta
 
 - Adicionada a variável opcional `YT_DLP_COOKIES_FILE` à configuração; quando o arquivo informado existe, os argumentos base do `yt-dlp` passam a incluir `--cookies <caminho>`.
 
+### Added — Search Experience
+
+- Adicionado o comando `/search` com `query` obrigatória e `source` opcional (`YouTube` ou `SoundCloud`), retornando os 5 primeiros resultados de `ytsearch5`/`scsearch5` em um embed numerado.
+- Adicionado `StringSelectMenuBuilder` em `ActionRowBuilder` ao `/search`, com seleção restrita ao autor do comando, expiração de 60 segundos e menu desativado após a escolha.
+- A faixa escolhida no `/search` é enfileirada e iniciada pelo mesmo fluxo de validação de voz e reprodução do `/play` (`musicService.playSong()`).
+- Adicionada a opção `source` ao `/play` (`Automático`, `YouTube`, `SoundCloud`, `Spotify`, `Local`), que força a plataforma apenas para termos de busca; URLs coladas mantêm a fonte original.
+- Adicionados `searchMany()` aos sources do YouTube e SoundCloud e `searchMany`/`resolveSearchSource` ao roteador de fontes.
+
+### Fixed — Search and Spotify Playback
+
+- Corrigido o payload do `/search` e do menu de confirmação: `label`, `description` e `value` são truncados em 100 caracteres e nunca ficam vazios, evitando rejeição do Discord por 40005.
+- Adicionado `formatText()` em `src/utils/format.js` como ponto único de segurança para textos enviados em componentes e campos de embed.
+- Corrigido o embed de resultados do Spotify, que exibia `Título desconhecido`/"Desconhecido" por ler `title`/`author` na raiz do resultado em vez da faixa; campos de embed também passaram a respeitar o limite de 1024 caracteres.
+- Adicionado fallback para o endpoint oficial `https://open.spotify.com/oembed` quando o parse de `__NEXT_DATA__` da página de embed falha ou muda de estrutura; título, capa e duração de `music:duration` são lidos das meta tags e o artista é sincronizado pelo vídeo do YouTube.
+- Adicionada ordem dos resultados do YouTube pela página oficial de buscas, já que o `ytsearch5` com `--flat-playlist` devolvia vídeos fora da ordem exibida (o primeiro resultado oficial não era o primeiro candidato).
+- Normalizadas as URLs de vídeo do YouTube para `https://www.youtube.com/watch?v=<id>` ao buscar, carregar metadados e resolver playlists.
+- Adicionado `fallbackUrls` à `Song` e retentativa no Downloader: se o vídeo preferido falhar no `yt-dlp` (restrição de idade, vídeo indisponível), o stream passa para o próximo candidato do YouTube antes de desistir do Spotify para o SoundCloud.
+- Corrigido o menu do `/search` para exibir os 5 resultados com seus títulos reais e abrir a confirmação de vídeo, permitindo trocar o vídeo antes de adicionar à fila.
+- Isoladas falhas da busca e da seleção com `logger.error` em `search.js`, `search-select.js` e `interaction-create.js`, mantendo respostas efêmeras curtas para menus e botões.
+
+### Changed — Play Feedback
+
+- Substituída a resposta textual de `PLAY_ADDED` por um embed com título completo, autor/canal, duração formatada, fonte (`YouTube`, `SoundCloud`, `Spotify`, `Local`) e thumbnail.
+- Ignoradas thumbnails e URLs que não sejam `http(s)` no embed, cobrindo arquivos locais com caminhos de disco.
+- Centralizados `SEARCH_RESULTS_LIMIT`, `SEARCH_MENU_TIMEOUT_MS`, `SEARCH_MENU_ID_PREFIX` e os textos do menu/embed de busca em `src/constants/`.
+
 ### Changed — Configuration and Command Loading
 
 - Adicionadas as variáveis opcionais `YT_DLP_PATH` e `FFMPEG_PATH` à configuração.
